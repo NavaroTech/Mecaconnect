@@ -282,6 +282,7 @@ textarea {
   border-radius: var(--radius-sm);
   font-size: 0.96rem;
   background: #ffffff;
+  color: var(--text-main);
 }
 
 input:focus,
@@ -332,6 +333,40 @@ textarea:focus {
   border-radius: 6px;
   font-size: 0.88rem;
   margin-top: 8px;
+}
+
+/* Alertes & Reçus */
+.alert {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  display: none;
+}
+
+.alert.visible {
+  display: block;
+}
+
+.alert.success {
+  background: #f0fdf4;
+  border: 1px solid #16a34a;
+  color: #14532d;
+}
+
+.alert.error {
+  background: #fef2f2;
+  border: 1px solid #dc2626;
+  color: #7f1d1d;
+}
+
+.receipt {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(20, 83, 45, 0.2);
+  display: grid;
+  gap: 4px;
 }
 
 /* Grilles Espaces & Galerie Images */

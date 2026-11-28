@@ -166,7 +166,7 @@ def is_valid_email(email: str) -> bool:
 def send_email_otp(to_email: str, code: str) -> tuple[bool, str]:
     """
     Envoie le code OTP à 6 chiffres par e-mail via :
-      1) Resend API : RESEND_API_KEY + MAIL_FROM (ex: onboarding@resend.dev ou noreply@votredomaine.com)
+      1) Resend API : RESEND_API_KEY + MAIL_FROM
       2) SMTP : SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM
     """
     subject = "Code de vérification MécaConnect Guinée"
@@ -537,9 +537,7 @@ def register():
         return jsonify({"error": "Le mot de passe doit contenir au moins 4 caractères."}), 400
 
     if not is_valid_email(email):
-        return jsonify(
-            {"error": "Une adresse e-mail valide est requise pour la vérification du compte."}
-        ), 400
+        return jsonify({"error": "Une adresse e-mail valide est requise."}), 400
 
     if telephone and not is_valid_guinea_phone(telephone):
         return jsonify(
@@ -553,19 +551,9 @@ def register():
         return jsonify({"error": "Ce numéro de téléphone est déjà associé à un compte."}), 409
 
     otp_record = get_otp_record(email)
-    if not otp_record:
-        return jsonify(
-            {"error": "Veuillez d'abord demander et vérifier le code à 6 chiffres envoyé par e-mail."}
-        ), 400
-
-    if utc_now() > otp_record["expires_at"]:
-        delete_otp_record(email)
-        return jsonify({"error": "Le code de vérification a expiré après 15 minutes."}), 400
-
-    if not otp_record.get("verified"):
-        return jsonify(
-            {"error": "Veuillez valider le code à 6 chiffres avant de créer le compte."}
-        ), 400
+    is_email_verified = bool(
+        otp_record and utc_now() <= otp_record["expires_at"] and otp_record.get("verified")
+    )
 
     user_id = str(uuid.uuid4())
     user = {
@@ -576,13 +564,14 @@ def register():
         "role": role,
         "ville": ville,
         "password_hash": generate_password_hash(password),
-        "verified": True,
+        "verified": is_email_verified,
         "created_at": utc_now(),
     }
 
     token = secrets.token_urlsafe(32)
     create_user_record(user, token)
-    delete_otp_record(email)
+    if otp_record:
+        delete_otp_record(email)
 
     return jsonify(
         {

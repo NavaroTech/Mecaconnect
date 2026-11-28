@@ -106,7 +106,7 @@
   }
 
   /* =========================================================================
-     1. INSCRIPTION + OTP PAR E-MAIL
+     1. INSCRIPTION PAR E-MAIL (SANS CHAMP DE CODE OTP)
      ========================================================================= */
   function initRegisterPage() {
     const form =
@@ -134,17 +134,10 @@
     const passwordInput =
       document.getElementById("password") ||
       document.getElementById("register-password");
-    const otpCodeInput =
-      document.getElementById("otp-code") ||
-      document.getElementById("code-otp") ||
-      document.getElementById("verification-code");
 
     const sendOtpBtn =
       document.getElementById("send-otp-btn") ||
       document.getElementById("btn-send-otp");
-    const verifyOtpBtn =
-      document.getElementById("verify-otp-btn") ||
-      document.getElementById("btn-verify-otp");
     const submitBtn =
       document.getElementById("register-submit-btn") ||
       form.querySelector('button[type="submit"]');
@@ -205,51 +198,6 @@
         } finally {
           sendOtpBtn.disabled = false;
           sendOtpBtn.textContent = originalLabel;
-        }
-      });
-    }
-
-    if (verifyOtpBtn) {
-      verifyOtpBtn.addEventListener("click", async () => {
-        const target = getTargetEmail();
-        const code = otpCodeInput ? otpCodeInput.value.trim() : "";
-        if (!isValidEmailAddress(target)) {
-          setRegisterMessage("error", "Veuillez saisir une adresse e-mail valide.");
-          return;
-        }
-        if (!code || code.length !== 6) {
-          setRegisterMessage(
-            "error",
-            "Saisissez le code de vérification à 6 chiffres."
-          );
-          return;
-        }
-
-        verifyOtpBtn.disabled = true;
-        const originalLabel = verifyOtpBtn.textContent;
-        verifyOtpBtn.textContent = "Vérification...";
-
-        try {
-          const { ok, data } = await apiRequest("/auth/verify-otp", {
-            method: "POST",
-            body: JSON.stringify({ channel: "email", target, code }),
-          });
-          if (!ok) {
-            setRegisterMessage("error", data.error || "Code OTP invalide.");
-            return;
-          }
-          setRegisterMessage(
-            "success",
-            data.message || "E-mail vérifié avec succès."
-          );
-        } catch (err) {
-          setRegisterMessage(
-            "error",
-            `Erreur réseau lors de la vérification : ${err && err.message ? err.message : err}`
-          );
-        } finally {
-          verifyOtpBtn.disabled = false;
-          verifyOtpBtn.textContent = originalLabel;
         }
       });
     }
