@@ -1,78 +1,163 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Accueil — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MécaConnect Guinée — Accueil</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <a href="connexion.html" class="btn-ghost-auth auth-guest-only">Se connecter</a>
-            <a href="inscription.html" class="btn-cta-orange auth-guest-only">Créer un compte</a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
+  <header class="topbar">
+    <a href="index.html" class="brand-wrap">
+      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
+      <div>
+        <span class="brand-title">MécaConnect</span>
+        <span class="badge-gn">Guinée (+224)</span>
+      </div>
+    </a>
 
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link active">🏠 Accueil</a>
-        <a href="inscription.html" class="sub-nav-link">📝 Inscription</a>
-        <a href="connexion.html" class="sub-nav-link">🔐 Connexion</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+    <div class="topbar-right">
+      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Invité</strong></span>
+      <button
+        type="button"
+        id="mobileMenuToggle"
+        class="menu-toggle-btn"
+        aria-label="Ouvrir le menu"
+        aria-expanded="false"
+      >
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+      </button>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item active">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
+  <nav class="main-nav" id="mainNav">
+    <a href="index.html" class="nav-link active">Accueil</a>
+    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
+    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
+    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
+    <a href="profil.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Mon Profil</a>
 
-        <main class="main-content">
-            <section class="card">
-                <h1>Assistance mécanique rapide en Guinée</h1>
-                <p>Connectez les conducteurs en panne aux mécaniciens de proximité à Conakry, Labé, Kankan, Nzérékoré et dans tout le pays, avec estimation et règlement en Francs guinéens (GNF).</p>
-                <div class="hero-actions">
-                    <a href="demande.html" class="btn-primary">🚨 Demander un dépannage</a>
-                    <a href="inscription.html" class="btn-secondary auth-guest-only">📝 S'inscrire</a>
-                    <button type="button" id="btnTestApi" class="btn-pay">🔌 Tester la connexion</button>
-                </div>
-                <div id="loginStatus" class="status-box hidden"></div>
-            </section>
-
-            <section class="card">
-                <h2>Convertisseur &amp; aperçu tarifaire (GNF)</h2>
-                <div class="form-group" style="max-width: 360px;">
-                    <label for="amountGnf">Montant estimé (GNF)</label>
-                    <input type="number" id="amountGnf" value="150000" min="0" step="5000" />
-                    <span id="formattedAmount" class="kyc-hint">Montant formaté : 150 000 GNF</span>
-                </div>
-            </section>
-        </main>
+    <div class="nav-auth-group">
+      <a href="connexion.html" class="btn btn-secondary" data-guest-only>Se connecter</a>
+      <a href="inscription.html" class="btn btn-primary" data-guest-only>Créer un compte</a>
+      <button type="button" id="logoutBtn" class="btn btn-secondary" data-auth-only>Déconnexion</button>
     </div>
+  </nav>
 
-    <div class="mechanical-stage" aria-hidden="true">
-        <div class="mechanical-track">
-            <span>⚙️</span><span>🔧</span><span>🔩</span><span>🛠️</span><span>🚗</span><span>⚡</span>
-            <span>⚙️</span><span>🔧</span><span>🔩</span><span>🛠️</span><span>🚗</span><span>⚡</span>
+  <main class="container">
+    <section class="card hero-card">
+      <h1>MécaConnect Guinée</h1>
+      <p>
+        La plateforme de mise en relation rapide entre chauffeurs, mécaniciens et ateliers
+        en République de Guinée (+224), avec paiements sécurisés en Francs guinéens (GNF).
+      </p>
+      <div class="hero-actions">
+        <a href="inscription.html" class="btn btn-primary" data-guest-only>Créer un compte</a>
+        <a href="connexion.html" class="btn btn-secondary" data-guest-only>Se connecter</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Découvrez nos espaces</h2>
+      <p style="color:var(--text-muted);margin-bottom:16px;">
+        Consultez nos services ci-dessous. Cliquez sur un espace pour vous connecter ou créer votre compte.
+      </p>
+
+      <div class="spaces-grid">
+        <article class="space-card" data-role-only="chauffeur">
+          <div>
+            <h3>Espace Chauffeur</h3>
+            <p>
+              Signalez une panne en urgence à Conakry ou à l'intérieur du pays, suivez l'arrivée
+              du mécanicien et réglez votre prestation en GNF.
+            </p>
+          </div>
+          <a href="chauffeur.html" class="btn btn-primary">Accéder à l'Espace Chauffeur</a>
+        </article>
+
+        <article class="space-card" data-role-only="mecanicien">
+          <div>
+            <h3>Espace Mécanicien</h3>
+            <p>
+              Recevez des demandes de dépannage proches de votre atelier, gérez vos interventions
+              et encaissez vos prestations en Francs guinéens.
+            </p>
+          </div>
+          <a href="mecanicien.html" class="btn btn-primary">Accéder à l'Espace Mécanicien</a>
+        </article>
+
+        <article class="space-card">
+          <div>
+            <h3>Paiement Mobile &amp; Atelier (GNF)</h3>
+            <p>
+              Payez facilement via Orange Money (confirmation directe ou code promo Orange Money),
+              MTN MoMo, carte ou en espèces.
+            </p>
+          </div>
+          <a href="paiement.html" class="btn btn-secondary">Accéder au Paiement GNF</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="card" id="servicesShowcase">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
+        <img src="images/logo.jpg" alt="Badge Mécanicien MécaConnect" class="brand-showcase-img" />
+        <div>
+          <h2 style="margin:0;">Nos services de dépannage &amp; mécanique</h2>
+          <p style="margin:4px 0 0;color:var(--text-muted);">
+            Assistance rapide en Guinée (+224) avec tarifs transparents en GNF.
+          </p>
         </div>
-    </div>
+      </div>
 
-    <script src="app.js"></script>
+      <div class="services-gallery-grid">
+        <article class="atelier-card">
+          <img src="images/meca2.jpg" alt="Réparation moteur" class="service-media" />
+          <h3>Réparation moteur</h3>
+          <p>Diagnostic et intervention mécanique sur moteur et organes essentiels.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca3.jpg" alt="Remorquage plateau" class="service-media" />
+          <h3>Remorquage plateau</h3>
+          <p>Prise en charge sécurisée de votre véhicule immobilisé vers un atelier.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca6.jpg" alt="Dépannage roue et pneu" class="service-media" />
+          <h3>Roues &amp; pneumatiques</h3>
+          <p>Changement de roue, crevaison et vérification de la liaison au sol.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca5.jpg" alt="Contrôle moteur en atelier" class="service-media" />
+          <h3>Contrôle &amp; entretien</h3>
+          <p>Vérification des fluides, batterie, courroies et entretien préventif.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca4.jpg" alt="Intervention sur pont élévateur" class="service-media" />
+          <h3>Châssis &amp; soubassement</h3>
+          <p>Inspection complète sous véhicule sur pont élévateur en atelier.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca1.jpg" alt="Freins et suspension" class="service-media" />
+          <h3>Freins &amp; suspension</h3>
+          <p>Intervention rapide sur freinage, amortisseurs et trains roulants.</p>
+        </article>
+
+        <article class="atelier-card">
+          <img src="images/meca7.jpg" alt="Véhicule pris en charge" class="service-media" />
+          <h3>Assistance &amp; prise en charge</h3>
+          <p>Suivi clair de l'intervention et accompagnement de bout en bout.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

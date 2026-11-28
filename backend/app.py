@@ -1,1084 +1,788 @@
 import os
-import re
+import secrets
 import uuid
-import random
-import hashlib
-import hmac
-import base64
-import json
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
-import psycopg2
-from psycopg2.extras import RealDictCursor
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:
+    psycopg = None
+    dict_row = None
 
-# ==============================================================================
-# Configuration de l'application Flask
-# ==============================================================================
 app = Flask(__name__)
-CORS(app, resources={r"/api/*": {"origins": "*"}})
-
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "mecaconnect-guinee-secret-key-2026")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "diallosouleymane7294@gmail.com").strip().lower()
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Soule7294")
-SECRET_KEY = os.environ.get("SECRET_KEY", "mecaconnect-guinee-secret-key")
-app.config["SECRET_KEY"] = SECRET_KEY
+
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": [
+                "https://mecaconnect-3m4w.onrender.com",
+                "http://localhost:3000",
+                "http://localhost:5173",
+                "http://localhost:5500",
+                "http://127.0.0.1:5500",
+                "http://127.0.0.1:5000",
+                "*",
+            ]
+        }
+    },
+    allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+)
+
+# Stockage de secours en mémoire si DATABASE_URL n'est pas configurée
+OTP_STORE = {}
+TOKENS_STORE = {}
+USERS_BY_ID = {}
+INTERVENTIONS_STORE = []
+PAYMENTS_STORE = []
 
 
-# ==============================================================================
-# Connexion PostgreSQL / Supabase
-# ==============================================================================
-def get_db_connection():
-    """Ouvre une connexion PostgreSQL vers Supabase avec SSL activé."""
-    if not DATABASE_URL:
-        raise RuntimeError(
-            "La variable d'environnement DATABASE_URL est manquante."
-        )
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
-    db_url = DATABASE_URL
-    if db_url.startswith("postgres://"):
-        db_url = "postgresql://" + db_url[len("postgres://") :]
 
-    if "sslmode=" not in db_url:
-        separator = "&" if "?" in db_url else "?"
-        db_url = f"{db_url}{separator}sslmode=require"
+def use_postgres() -> bool:
+    return bool(DATABASE_URL and psycopg is not None)
 
-    return psycopg2.connect(db_url, cursor_factory=RealDictCursor)
+
+def get_pg_conn():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
 def init_db():
-    """Initialise les tables si absentes et garantit la présence du compte admin."""
-    schema_sql = """
-    CREATE TABLE IF NOT EXISTS utilisateurs (
-        id SERIAL PRIMARY KEY,
-        nom_complet VARCHAR(150) NOT NULL,
-        email VARCHAR(150) UNIQUE NOT NULL,
-        telephone VARCHAR(30) UNIQUE NOT NULL,
-        mot_de_passe_hash TEXT NOT NULL,
-        role VARCHAR(30) NOT NULL DEFAULT 'client',
-        statut_kyc VARCHAR(30) NOT NULL DEFAULT 'en_attente',
-        email_verifie BOOLEAN NOT NULL DEFAULT FALSE,
-        telephone_verifie BOOLEAN NOT NULL DEFAULT FALSE,
-        ville VARCHAR(100) DEFAULT 'Conakry',
-        quartier VARCHAR(120),
-        specialite VARCHAR(120),
-        tarif_base_gnf BIGINT DEFAULT 50000,
-        actif BOOLEAN NOT NULL DEFAULT TRUE,
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS email_verifie BOOLEAN NOT NULL DEFAULT FALSE;
-    ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS telephone_verifie BOOLEAN NOT NULL DEFAULT FALSE;
-
-    CREATE TABLE IF NOT EXISTS email_otps (
-        id SERIAL PRIMARY KEY,
-        email VARCHAR(150) NOT NULL,
-        code_otp VARCHAR(10) NOT NULL,
-        expire_le TIMESTAMPTZ NOT NULL,
-        utilise BOOLEAN NOT NULL DEFAULT FALSE,
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS sms_otps (
-        id SERIAL PRIMARY KEY,
-        telephone VARCHAR(30) NOT NULL,
-        code_otp VARCHAR(10) NOT NULL,
-        expire_le TIMESTAMPTZ NOT NULL,
-        utilise BOOLEAN NOT NULL DEFAULT FALSE,
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS documents_kyc (
-        id SERIAL PRIMARY KEY,
-        utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-        type_document VARCHAR(50) NOT NULL,
-        numero_document VARCHAR(100) UNIQUE NOT NULL,
-        url_document TEXT,
-        url_selfie TEXT,
-        statut VARCHAR(30) NOT NULL DEFAULT 'en_attente',
-        motif_rejet TEXT,
-        soumis_le TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        verifie_le TIMESTAMPTZ
-    );
-
-    CREATE TABLE IF NOT EXISTS demandes_intervention (
-        id SERIAL PRIMARY KEY,
-        reference_code VARCHAR(40) UNIQUE NOT NULL,
-        client_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-        mecanicien_id INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
-        type_panne VARCHAR(120) NOT NULL,
-        description TEXT,
-        localisation VARCHAR(200) NOT NULL,
-        montant_estime_gnf BIGINT NOT NULL DEFAULT 50000,
-        statut VARCHAR(40) NOT NULL DEFAULT 'en_attente',
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        mis_a_jour_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS paiements_gnf (
-        id SERIAL PRIMARY KEY,
-        reference_paiement VARCHAR(50) UNIQUE NOT NULL,
-        demande_id INTEGER REFERENCES demandes_intervention(id) ON DELETE SET NULL,
-        payeur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-        montant_gnf BIGINT NOT NULL,
-        operateur VARCHAR(50) NOT NULL DEFAULT 'Orange Money',
-        numero_telephone VARCHAR(30) NOT NULL,
-        statut VARCHAR(30) NOT NULL DEFAULT 'confirme',
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS notifications (
-        id SERIAL PRIMARY KEY,
-        utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-        titre VARCHAR(150) NOT NULL,
-        message TEXT NOT NULL,
-        lu BOOLEAN NOT NULL DEFAULT FALSE,
-        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    """
-
-    conn = get_db_connection()
-    try:
+    if not use_postgres():
+        return
+    with get_pg_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(schema_sql)
             cur.execute(
                 """
-                INSERT INTO utilisateurs (
-                    nom_complet, email, telephone, mot_de_passe_hash, role,
-                    statut_kyc, email_verifie, telephone_verifie, ville
-                )
-                VALUES (%s, %s, %s, %s, 'admin', 'verifie', TRUE, TRUE, 'Conakry')
-                ON CONFLICT (email) DO NOTHING;
-                """,
-                (
-                    "Administrateur MecaConnect",
-                    ADMIN_EMAIL,
-                    "+224620000000",
-                    generate_password_hash(ADMIN_PASSWORD),
-                ),
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    nom TEXT NOT NULL,
+                    telephone TEXT DEFAULT '',
+                    email TEXT DEFAULT '',
+                    role TEXT NOT NULL DEFAULT 'chauffeur',
+                    ville TEXT NOT NULL DEFAULT 'Conakry',
+                    password_hash TEXT NOT NULL,
+                    verified BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS auth_tokens (
+                    token TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS otp_codes (
+                    target TEXT PRIMARY KEY,
+                    channel TEXT NOT NULL,
+                    code TEXT NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    verified BOOLEAN NOT NULL DEFAULT FALSE
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS interventions (
+                    id TEXT PRIMARY KEY,
+                    chauffeur_id TEXT NOT NULL,
+                    chauffeur_nom TEXT NOT NULL,
+                    type_panne TEXT NOT NULL,
+                    localisation TEXT NOT NULL,
+                    description TEXT DEFAULT '',
+                    montant_gnf BIGINT NOT NULL DEFAULT 150000,
+                    statut TEXT NOT NULL DEFAULT 'en_attente',
+                    mecanicien_id TEXT,
+                    mecanicien_nom TEXT,
+                    created_at TIMESTAMPTZ NOT NULL,
+                    updated_at TIMESTAMPTZ
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS payments (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    montant_gnf BIGINT NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'GNF',
+                    mode_paiement TEXT NOT NULL,
+                    operateur TEXT NOT NULL,
+                    om_validation_mode TEXT,
+                    om_promo_code TEXT,
+                    telephone TEXT DEFAULT '',
+                    statut TEXT NOT NULL,
+                    payment_url TEXT,
+                    created_at TIMESTAMPTZ NOT NULL
+                );
+                """
             )
         conn.commit()
-    finally:
-        conn.close()
 
 
-try:
-    init_db()
-except Exception as exc:
-    app.logger.warning("Initialisation DB différée au démarrage : %s", exc)
-
-
-# ==============================================================================
-# Utilitaires (Téléphone Guinée +224, GNF, Jeton & Authentification)
-# ==============================================================================
-def normaliser_telephone_gn(telephone: str) -> str:
-    """Normalise un numéro guinéen vers le format +224XXXXXXXXX."""
-    cleaned = re.sub(r"[^\d+]", "", (telephone or "").strip())
-    if cleaned.startswith("+224"):
-        digits = re.sub(r"\D", "", cleaned[4:])
+def normalize_guinea_phone(phone: str) -> str:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if not digits:
+        return ""
+    if digits.startswith("224") and len(digits) == 12:
+        return f"+{digits}"
+    if len(digits) == 9 and digits.startswith("6"):
         return f"+224{digits}"
-    if cleaned.startswith("224"):
-        digits = re.sub(r"\D", "", cleaned[3:])
-        return f"+224{digits}"
-    digits = re.sub(r"\D", "", cleaned)
-    return f"+224{digits}" if digits else ""
+    return str(phone or "").strip()
 
 
-def formater_gnf(montant: int) -> str:
-    """Formate un montant en Francs guinéens (GNF)."""
-    return f"{int(montant):,} GNF".replace(",", " ")
+def is_valid_guinea_phone(phone: str) -> bool:
+    norm = normalize_guinea_phone(phone)
+    return len(norm) == 13 and norm.startswith("+2246") and norm[1:].isdigit()
 
 
-def generer_token_session(user_id: int, role: str) -> str:
-    """Génère un jeton signé HMAC (valide 7 jours)."""
-    exp = int((datetime.now(timezone.utc) + timedelta(days=7)).timestamp())
-    payload = json.dumps({"uid": int(user_id), "role": role, "exp": exp}, separators=(",", ":")).encode("utf-8")
-    payload_b64 = base64.urlsafe_b64encode(payload).decode("utf-8").rstrip("=")
-    sig = hmac.new(SECRET_KEY.encode("utf-8"), payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
-    return f"{payload_b64}.{sig}"
+def serialize_user(user: dict, include_token: str | None = None) -> dict:
+    created = user.get("created_at")
+    created_str = created.isoformat() if hasattr(created, "isoformat") else str(created or "")
+    payload = {
+        "id": user["id"],
+        "nom": user["nom"],
+        "telephone": user.get("telephone") or "",
+        "email": user.get("email") or "",
+        "role": user.get("role") or "chauffeur",
+        "ville": user.get("ville") or "Conakry",
+        "verified": bool(user.get("verified", True)),
+        "created_at": created_str,
+    }
+    if include_token:
+        payload["token"] = include_token
+    return payload
 
 
-def verifier_token_session(token: str):
-    """Vérifie la signature et l'expiration du jeton et retourne l'user_id ou None."""
-    if not token or "." not in token:
-        return None
-    try:
-        payload_b64, sig = token.split(".", 1)
-        expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected_sig):
-            return None
-        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
-        data = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
-        if int(data.get("exp", 0)) < int(datetime.now(timezone.utc).timestamp()):
-            return None
-        return int(data["uid"])
-    except Exception:
-        return None
-
-
-def get_payload_any():
-    """Récupère les données envoyées en JSON ou en FormData."""
-    data = request.get_json(silent=True)
-    if isinstance(data, dict) and data:
-        return data
-    if request.form:
-        return request.form.to_dict()
-    return {}
-
-
-def get_current_user():
-    """Récupère l'utilisateur via Authorization: Bearer <token> ou X-User-Id."""
-    uid = None
-
-    auth_header = request.headers.get("Authorization", "").strip()
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header[7:].strip()
-        uid = verifier_token_session(token)
-
-    if uid is None:
-        raw_uid = request.headers.get("X-User-Id")
-        if raw_uid:
-            try:
-                uid = int(raw_uid)
-            except ValueError:
-                uid = None
-
-    if not uid:
-        return None
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, nom_complet, email, telephone, role, statut_kyc,
-                       email_verifie, telephone_verifie, ville, quartier,
-                       specialite, tarif_base_gnf, actif, cree_le
-                FROM utilisateurs
-                WHERE id = %s AND actif = TRUE
-                """,
-                (uid,),
-            )
-            return cur.fetchone()
-    finally:
-        conn.close()
-
-
-def auth_required(fn):
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        user = get_current_user()
-        if not user:
-            return jsonify({"error": "Authentification requise."}), 401
-        return fn(user, *args, **kwargs)
-
-    return wrapper
-
-
-def admin_required(fn):
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        user = get_current_user()
-        if not user:
-            return jsonify({"error": "Authentification requise."}), 401
-        if user.get("role") != "admin":
-            return jsonify({"error": "Accès réservé à l'administrateur."}), 403
-        return fn(user, *args, **kwargs)
-
-    return wrapper
-
-
-def creer_notification(cur, utilisateur_id: int, titre: str, message: str):
-    cur.execute(
-        """
-        INSERT INTO notifications (utilisateur_id, titre, message)
-        VALUES (%s, %s, %s)
-        """,
-        (utilisateur_id, titre, message),
-    )
-
-
-# ==============================================================================
-# Routes de santé & accueil API
-# ==============================================================================
-@app.get("/")
-def index():
-    return jsonify(
-        {
-            "service": "MecaConnect Guinea API",
-            "country": "Guinée (+224)",
-            "currency": "GNF",
-            "status": "running",
-        }
-    )
-
-
-@app.get("/api/health")
-def health():
-    try:
-        conn = get_db_connection()
-        try:
+def save_otp_record(target: str, channel: str, code: str, expires_at: datetime):
+    if use_postgres():
+        with get_pg_conn() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT 1 AS ok;")
-                row = cur.fetchone()
-        finally:
-            conn.close()
-        return jsonify({"status": "ok", "database": "connected", "check": row["ok"]}), 200
-    except Exception as exc:
-        return jsonify({"status": "error", "database": "unreachable", "details": str(exc)}), 500
-
-
-# ==============================================================================
-# Authentification & Vérification OTP (Email + SMS +224)
-# ==============================================================================
-@app.post("/api/auth/request-otp")
-def request_otp():
-    data = get_payload_any()
-    email = (data.get("email") or "").strip().lower()
-    if not email or not re.fullmatch(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
-        return jsonify({"error": "Adresse e-mail valide requise."}), 400
-
-    code_otp = f"{random.randint(100000, 999999)}"
-    expire_le = datetime.now(timezone.utc) + timedelta(minutes=15)
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO email_otps (email, code_otp, expire_le)
-                VALUES (%s, %s, %s)
-                """,
-                (email, code_otp, expire_le),
-            )
-        conn.commit()
-    finally:
-        conn.close()
-
-    return jsonify(
-        {
-            "message": "Code OTP e-mail généré.",
-            "email": email,
-            "otp_code": code_otp,
-            "expires_in_minutes": 15,
-        }
-    ), 200
-
-
-@app.post("/api/auth/verify-email-otp")
-def verify_email_otp():
-    data = get_payload_any()
-    email = (data.get("email") or "").strip().lower()
-    code_otp = (data.get("code_otp") or data.get("code") or "").strip()
-
-    if not email or not code_otp:
-        return jsonify({"error": "Adresse e-mail et code OTP requis."}), 400
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, expire_le, utilise
-                FROM email_otps
-                WHERE LOWER(email) = %s AND code_otp = %s
-                ORDER BY id DESC
-                LIMIT 1
-                """,
-                (email, code_otp),
-            )
-            row = cur.fetchone()
-            if not row or row["utilise"]:
-                return jsonify({"error": "Code e-mail invalide ou déjà utilisé."}), 400
-            if row["expire_le"] < datetime.now(timezone.utc):
-                return jsonify({"error": "Ce code e-mail a expiré."}), 400
-
-            cur.execute("UPDATE email_otps SET utilise = TRUE WHERE id = %s", (row["id"],))
-            cur.execute("UPDATE utilisateurs SET email_verifie = TRUE WHERE LOWER(email) = %s", (email,))
-        conn.commit()
-        return jsonify({"message": "Adresse e-mail vérifiée avec succès.", "verified": True}), 200
-    finally:
-        conn.close()
-
-
-@app.post("/api/auth/request-sms-otp")
-def request_sms_otp():
-    data = get_payload_any()
-    telephone = normaliser_telephone_gn(data.get("telephone") or data.get("phone") or "")
-
-    if not re.fullmatch(r"\+224\d{8,9}", telephone):
-        return jsonify(
-            {"error": "Numéro de téléphone guinéen invalide (format attendu : +224 suivi de 8 ou 9 chiffres)."}
-        ), 400
-
-    code_otp = f"{random.randint(100000, 999999)}"
-    expire_le = datetime.now(timezone.utc) + timedelta(minutes=10)
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO sms_otps (telephone, code_otp, expire_le)
-                VALUES (%s, %s, %s)
-                """,
-                (telephone, code_otp, expire_le),
-            )
-        conn.commit()
-    finally:
-        conn.close()
-
-    # Branchez ici votre passerelle SMS Guinée / internationale en production
-    return jsonify(
-        {
-            "message": "Code SMS généré.",
-            "telephone": telephone,
-            "otp_code": code_otp,
-            "expires_in_minutes": 10,
-        }
-    ), 200
-
-
-@app.post("/api/auth/verify-sms-otp")
-def verify_sms_otp():
-    data = get_payload_any()
-    telephone = normaliser_telephone_gn(data.get("telephone") or data.get("phone") or "")
-    code_otp = (data.get("code_otp") or data.get("code") or "").strip()
-
-    if not re.fullmatch(r"\+224\d{8,9}", telephone) or not code_otp:
-        return jsonify({"error": "Numéro +224 et code SMS requis."}), 400
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, expire_le, utilise
-                FROM sms_otps
-                WHERE telephone = %s AND code_otp = %s
-                ORDER BY id DESC
-                LIMIT 1
-                """,
-                (telephone, code_otp),
-            )
-            row = cur.fetchone()
-            if not row or row["utilise"]:
-                return jsonify({"error": "Code SMS invalide ou déjà utilisé."}), 400
-            if row["expire_le"] < datetime.now(timezone.utc):
-                return jsonify({"error": "Ce code SMS a expiré."}), 400
-
-            cur.execute("UPDATE sms_otps SET utilise = TRUE WHERE id = %s", (row["id"],))
-            cur.execute("UPDATE utilisateurs SET telephone_verifie = TRUE WHERE telephone = %s", (telephone,))
-        conn.commit()
-        return jsonify({"message": "Numéro de téléphone vérifié avec succès.", "verified": True}), 200
-    finally:
-        conn.close()
-
-
-@app.post("/api/auth/register")
-def register():
-    data = get_payload_any()
-    nom_complet = (data.get("nom_complet") or data.get("fullName") or data.get("full_name") or "").strip()
-    email = (data.get("email") or "").strip().lower()
-    telephone = normaliser_telephone_gn(data.get("telephone") or data.get("phone") or "")
-    mot_de_passe = data.get("mot_de_passe") or data.get("password") or ""
-    role = (data.get("role") or "client").strip().lower()
-    ville = (data.get("ville") or "Conakry").strip()
-    quartier = (data.get("quartier") or "").strip()
-    specialite = (data.get("specialite") or data.get("ref_atelier") or "").strip()
-    tarif_base_gnf = int(data.get("tarif_base_gnf") or 50000)
-
-    email_verifie = str(data.get("email_verifie") or "").lower() in ("true", "1", "yes")
-    telephone_verifie = str(data.get("telephone_verifie") or "").lower() in ("true", "1", "yes")
-
-    if role == "chauffeur":
-        role = "client"
-    elif role not in ("client", "mecanicien"):
-        role = "client"
-
-    if not email and telephone:
-        clean_digits = re.sub(r"\D", "", telephone)
-        email = f"gn_{clean_digits}@mecaconnect.local"
-
-    if not mot_de_passe:
-        mot_de_passe = f"Gn{uuid.uuid4().hex[:8]}"
-
-    if not nom_complet or not telephone or len(mot_de_passe) < 6:
-        return jsonify(
-            {
-                "error": "Nom complet, téléphone (+224...) et mot de passe (min 6 caractères) sont requis."
-            }
-        ), 400
-
-    if not re.fullmatch(r"\+224\d{8,9}", telephone):
-        return jsonify({"error": "Numéro de téléphone guinéen invalide (ex: +224620123456)."}), 400
-
-    numero_piece = (data.get("numero_piece") or data.get("idNumber") or data.get("id_number") or "").strip().upper()
-    type_piece = (data.get("type_piece") or "CNI Guinée").strip()
-    has_piece_file = bool(request.files.get("photo_piece"))
-    has_selfie_file = bool(request.files.get("selfie") or request.files.get("kycSelfie") or data.get("selfie_data_url"))
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM utilisateurs WHERE email = %s OR telephone = %s", (email, telephone))
-            if cur.fetchone():
-                return jsonify({"error": "Un compte existe déjà avec cet e-mail ou ce numéro +224."}), 409
-
-            if numero_piece:
-                cur.execute("SELECT id FROM documents_kyc WHERE numero_document = %s", (numero_piece,))
-                if cur.fetchone():
-                    return jsonify({"error": "Cette pièce d'identité est déjà associée à un autre compte."}), 409
-
-            cur.execute(
-                """
-                INSERT INTO utilisateurs (
-                    nom_complet, email, telephone, mot_de_passe_hash, role,
-                    statut_kyc, email_verifie, telephone_verifie, ville, quartier,
-                    specialite, tarif_base_gnf
-                )
-                VALUES (%s, %s, %s, %s, %s, 'en_attente', %s, %s, %s, %s, %s, %s)
-                RETURNING id, nom_complet, email, telephone, role, statut_kyc,
-                          email_verifie, telephone_verifie, ville, quartier,
-                          specialite, tarif_base_gnf, cree_le
-                """,
-                (
-                    nom_complet,
-                    email,
-                    telephone,
-                    generate_password_hash(mot_de_passe),
-                    role,
-                    email_verifie,
-                    telephone_verifie,
-                    ville,
-                    quartier or None,
-                    specialite or None,
-                    tarif_base_gnf,
-                ),
-            )
-            user = cur.fetchone()
-
-            if numero_piece or has_piece_file or has_selfie_file:
                 cur.execute(
                     """
-                    INSERT INTO documents_kyc (
-                        utilisateur_id, type_document, numero_document, url_document, url_selfie, statut
+                    INSERT INTO otp_codes (target, channel, code, expires_at, verified)
+                    VALUES (%s, %s, %s, %s, FALSE)
+                    ON CONFLICT (target) DO UPDATE
+                    SET channel = EXCLUDED.channel,
+                        code = EXCLUDED.code,
+                        expires_at = EXCLUDED.expires_at,
+                        verified = FALSE;
+                    """,
+                    (target, channel, code, expires_at),
+                )
+            conn.commit()
+    else:
+        OTP_STORE[target] = {
+            "channel": channel,
+            "code": code,
+            "expires_at": expires_at,
+            "verified": False,
+        }
+
+
+def get_otp_record(target: str) -> dict | None:
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM otp_codes WHERE target = %s;", (target,))
+                return cur.fetchone()
+    return OTP_STORE.get(target)
+
+
+def mark_otp_verified(target: str):
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE otp_codes SET verified = TRUE WHERE target = %s;", (target,))
+            conn.commit()
+    elif target in OTP_STORE:
+        OTP_STORE[target]["verified"] = True
+
+
+def delete_otp_record(target: str):
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM otp_codes WHERE target = %s;", (target,))
+            conn.commit()
+    else:
+        OTP_STORE.pop(target, None)
+
+
+def find_user_by_identifier(identifier: str) -> dict | None:
+    raw = (identifier or "").strip()
+    if not raw:
+        return None
+
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                if "@" in raw:
+                    cur.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(%s);", (raw,))
+                else:
+                    norm = normalize_guinea_phone(raw)
+                    cur.execute(
+                        "SELECT * FROM users WHERE telephone = %s OR telephone = %s;",
+                        (norm, raw),
                     )
-                    VALUES (%s, %s, %s, %s, %s, 'en_attente')
+                return cur.fetchone()
+
+    if "@" in raw:
+        email_low = raw.lower()
+        for u in USERS_BY_ID.values():
+            if (u.get("email") or "").lower() == email_low:
+                return u
+        return None
+
+    phone_norm = normalize_guinea_phone(raw)
+    for u in USERS_BY_ID.values():
+        if u.get("telephone") == phone_norm or u.get("telephone") == raw:
+            return u
+    return None
+
+
+def create_user_record(user: dict, token: str):
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO users (id, nom, telephone, email, role, ville, password_hash, verified, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
                     """,
                     (
                         user["id"],
-                        type_piece,
-                        numero_piece or f"DOC-{user['id']}-{uuid.uuid4().hex[:6].upper()}",
-                        "upload://piece-identite" if has_piece_file else "pending://piece-identite",
-                        "upload://selfie-kyc" if has_selfie_file else "pending://selfie-kyc",
+                        user["nom"],
+                        user["telephone"],
+                        user["email"],
+                        user["role"],
+                        user["ville"],
+                        user["password_hash"],
+                        user["verified"],
+                        user["created_at"],
                     ),
                 )
-
-            creer_notification(
-                cur,
-                user["id"],
-                "Bienvenue sur MecaConnect Guinée",
-                "Votre compte a été créé. Vérifiez votre e-mail, votre numéro +224 et votre dossier KYC.",
-            )
-        conn.commit()
-        token = generer_token_session(user["id"], user["role"])
-        return jsonify({"message": "Compte créé avec succès.", "token": token, "user": user}), 201
-    finally:
-        conn.close()
-
-
-@app.post("/api/auth/login")
-def login():
-    data = get_payload_any()
-    identifiant = (
-        data.get("email")
-        or data.get("identifiant")
-        or data.get("identifier")
-        or data.get("phone")
-        or ""
-    ).strip().lower()
-    mot_de_passe = data.get("mot_de_passe") or data.get("password") or ""
-
-    if not identifiant or not mot_de_passe:
-        return jsonify({"error": "Identifiant (e-mail ou téléphone +224) et mot de passe requis."}), 400
-
-    telephone_norm = normaliser_telephone_gn(identifiant)
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT * FROM utilisateurs
-                WHERE LOWER(email) = %s OR telephone = %s
-                """,
-                (identifiant, telephone_norm),
-            )
-            user = cur.fetchone()
-
-        if not user or not check_password_hash(user["mot_de_passe_hash"], mot_de_passe):
-            return jsonify({"error": "Identifiants incorrects."}), 401
-
-        if not user["actif"]:
-            return jsonify({"error": "Ce compte est désactivé."}), 403
-
-        user_safe = {k: v for k, v in user.items() if k != "mot_de_passe_hash"}
-        token = generer_token_session(user["id"], user["role"])
-        return jsonify(
-            {
-                "message": "Connexion réussie.",
-                "token": token,
-                "role": user["role"],
-                "user": user_safe,
-            }
-        ), 200
-    finally:
-        conn.close()
-
-
-# ==============================================================================
-# Profil & Vérification KYC (1 compte par pièce d'identité + selfie)
-# ==============================================================================
-@app.get("/api/profil")
-@auth_required
-def get_profil(user):
-    return jsonify({"user": user}), 200
-
-
-@app.post("/api/kyc/soumettre")
-@auth_required
-def soumettre_kyc(user):
-    data = get_payload_any()
-    type_document = (data.get("type_document") or "CNI").strip()
-    numero_document = (data.get("numero_document") or "").strip().upper()
-    url_document = (data.get("url_document") or "upload://piece-identite").strip()
-    url_selfie = (data.get("url_selfie") or "upload://selfie-kyc").strip()
-
-    if not numero_document:
-        return jsonify({"error": "Le numéro de pièce d'identité est obligatoire."}), 400
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, utilisateur_id
-                FROM documents_kyc
-                WHERE numero_document = %s AND utilisateur_id <> %s
-                """,
-                (numero_document, user["id"]),
-            )
-            if cur.fetchone():
-                return jsonify(
-                    {"error": "Cette pièce d'identité est déjà associée à un autre compte."}
-                ), 409
-
-            cur.execute(
-                """
-                INSERT INTO documents_kyc (
-                    utilisateur_id, type_document, numero_document, url_document, url_selfie, statut
+                cur.execute(
+                    "INSERT INTO auth_tokens (token, user_id) VALUES (%s, %s);",
+                    (token, user["id"]),
                 )
-                VALUES (%s, %s, %s, %s, %s, 'en_attente')
-                ON CONFLICT (numero_document) DO UPDATE SET
-                    type_document = EXCLUDED.type_document,
-                    url_document = EXCLUDED.url_document,
-                    url_selfie = EXCLUDED.url_selfie,
-                    statut = 'en_attente',
-                    motif_rejet = NULL,
-                    soumis_le = NOW()
-                RETURNING *
-                """,
-                (user["id"], type_document, numero_document, url_document, url_selfie),
-            )
-            doc = cur.fetchone()
-
-            cur.execute(
-                "UPDATE utilisateurs SET statut_kyc = 'en_attente' WHERE id = %s",
-                (user["id"],),
-            )
-        conn.commit()
-        return jsonify({"message": "Dossier KYC soumis pour validation.", "kyc": doc}), 201
-    finally:
-        conn.close()
+            conn.commit()
+    else:
+        USERS_BY_ID[user["id"]] = user
+        TOKENS_STORE[token] = user["id"]
 
 
-@app.post("/api/admin/kyc/<int:kyc_id>/valider")
-@admin_required
-def valider_kyc(admin_user, kyc_id: int):
-    data = get_payload_any()
-    approuve = bool(data.get("approuve", True))
-    motif_rejet = (data.get("motif_rejet") or "").strip() or None
-
-    nouveau_statut_doc = "verifie" if approuve else "rejete"
-    nouveau_statut_user = "verifie" if approuve else "rejete"
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE documents_kyc
-                SET statut = %s, motif_rejet = %s, verifie_le = NOW()
-                WHERE id = %s
-                RETURNING *
-                """,
-                (nouveau_statut_doc, motif_rejet, kyc_id),
-            )
-            doc = cur.fetchone()
-            if not doc:
-                return jsonify({"error": "Document KYC introuvable."}), 404
-
-            cur.execute(
-                "UPDATE utilisateurs SET statut_kyc = %s WHERE id = %s",
-                (nouveau_statut_user, doc["utilisateur_id"]),
-            )
-            creer_notification(
-                cur,
-                doc["utilisateur_id"],
-                "Mise à jour de votre vérification KYC",
-                "Votre identité a été vérifiée avec succès."
-                if approuve
-                else f"Votre dossier KYC a été rejeté : {motif_rejet or 'pièce non conforme'}.",
-            )
-        conn.commit()
-        return jsonify({"message": "Statut KYC mis à jour.", "kyc": doc}), 200
-    finally:
-        conn.close()
+def store_token_for_user(token: str, user_id: str):
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO auth_tokens (token, user_id) VALUES (%s, %s) ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id;",
+                    (token, user_id),
+                )
+            conn.commit()
+    else:
+        TOKENS_STORE[token] = user_id
 
 
-# ==============================================================================
-# Mécaniciens & Demandes d'intervention
-# ==============================================================================
-@app.get("/api/mecaniciens")
-def lister_mecaniciens():
-    ville = (request.args.get("ville") or "").strip()
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            if ville:
+def get_current_user() -> dict | None:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        return None
+    token = auth_header.split(" ", 1)[1].strip()
+    if not token:
+        return None
+
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id, nom_complet, telephone, ville, quartier, specialite, tarif_base_gnf, statut_kyc
-                    FROM utilisateurs
-                    WHERE role = 'mecanicien' AND actif = TRUE AND LOWER(ville) = LOWER(%s)
-                    ORDER BY id DESC
+                    SELECT u.* FROM users u
+                    INNER JOIN auth_tokens t ON t.user_id = u.id
+                    WHERE t.token = %s;
                     """,
-                    (ville,),
+                    (token,),
                 )
-            else:
-                cur.execute(
-                    """
-                    SELECT id, nom_complet, telephone, ville, quartier, specialite, tarif_base_gnf, statut_kyc
-                    FROM utilisateurs
-                    WHERE role = 'mecanicien' AND actif = TRUE
-                    ORDER BY id DESC
-                    """
-                )
-            mecaniciens = cur.fetchall()
-            for m in mecaniciens:
-                m["tarif_base_formate"] = formater_gnf(m["tarif_base_gnf"] or 0)
-        return jsonify({"mecaniciens": mecaniciens}), 200
-    finally:
-        conn.close()
+                return cur.fetchone()
+
+    user_id = TOKENS_STORE.get(token)
+    return USERS_BY_ID.get(user_id) if user_id else None
 
 
-@app.post("/api/demandes")
-@auth_required
-def creer_demande(user):
-    data = get_payload_any()
-    type_panne = (data.get("type_panne") or data.get("categorie_panne") or "").strip()
-    description = (data.get("description") or "").strip()
-    localisation = (data.get("localisation") or "").strip()
-    if not localisation:
-        ville = (data.get("ville") or "").strip()
-        quartier = (data.get("quartier") or "").strip()
-        localisation = f"{quartier}, {ville}".strip(", ")
-    montant_estime_gnf = int(data.get("montant_estime_gnf") or data.get("tarif_gnf") or 75000)
-    mecanicien_id = data.get("mecanicien_id")
+def require_auth(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = get_current_user()
+        if not user:
+            return jsonify({"error": "Authentification requise. Veuillez vous connecter."}), 401
+        request.current_user = user
+        return fn(*args, **kwargs)
 
-    if not type_panne or not localisation:
-        return jsonify({"error": "Le type de panne et la localisation sont requis."}), 400
-
-    reference_code = f"MC-{uuid.uuid4().hex[:8].upper()}"
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO demandes_intervention (
-                    reference_code, client_id, mecanicien_id, type_panne,
-                    description, localisation, montant_estime_gnf, statut
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'en_attente')
-                RETURNING *
-                """,
-                (
-                    reference_code,
-                    user["id"],
-                    mecanicien_id,
-                    type_panne,
-                    description or None,
-                    localisation,
-                    montant_estime_gnf,
-                ),
-            )
-            demande = cur.fetchone()
-            demande["montant_estime_formate"] = formater_gnf(demande["montant_estime_gnf"])
-
-            if mecanicien_id:
-                creer_notification(
-                    cur,
-                    int(mecanicien_id),
-                    "Nouvelle demande d'intervention",
-                    f"Demande {reference_code} ({type_panne}) à {localisation}.",
-                )
-        conn.commit()
-        return jsonify({"message": "Demande d'intervention créée.", "demande": demande}), 201
-    finally:
-        conn.close()
+    return wrapper
 
 
-@app.get("/api/demandes")
-@auth_required
-def lister_demandes(user):
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            if user["role"] == "admin":
-                cur.execute("SELECT * FROM demandes_intervention ORDER BY id DESC")
-            elif user["role"] == "mecanicien":
-                cur.execute(
-                    """
-                    SELECT * FROM demandes_intervention
-                    WHERE mecanicien_id = %s OR mecanicien_id IS NULL
-                    ORDER BY id DESC
-                    """,
-                    (user["id"],),
-                )
-            else:
-                cur.execute(
-                    "SELECT * FROM demandes_intervention WHERE client_id = %s ORDER BY id DESC",
-                    (user["id"],),
-                )
-            demandes = cur.fetchall()
-            for d in demandes:
-                d["montant_estime_formate"] = formater_gnf(d["montant_estime_gnf"])
-        return jsonify({"demandes": demandes}), 200
-    finally:
-        conn.close()
+# Initialise les tables si PostgreSQL / Supabase est configuré
+try:
+    init_db()
+except Exception as exc:
+    print(f"[DB INIT WARNING] {exc}")
 
 
-@app.route("/api/demandes/<int:demande_id>/statut", methods=["POST", "PATCH"])
-@auth_required
-def mettre_a_jour_statut_demande(user, demande_id: int):
-    data = get_payload_any()
-    nouveau_statut = (data.get("statut") or "").strip().lower()
-    if nouveau_statut not in ("en_attente", "acceptee", "en_route", "sur_place", "terminee", "annulee"):
-        return jsonify({"error": "Statut de demande invalide."}), 400
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM demandes_intervention WHERE id = %s", (demande_id,))
-            demande = cur.fetchone()
-            if not demande:
-                return jsonify({"error": "Demande introuvable."}), 404
-
-            mecanicien_id = demande["mecanicien_id"]
-            if nouveau_statut in ("acceptee", "en_route", "sur_place") and user["role"] == "mecanicien" and not mecanicien_id:
-                mecanicien_id = user["id"]
-
-            cur.execute(
-                """
-                UPDATE demandes_intervention
-                SET statut = %s, mecanicien_id = %s, mis_a_jour_le = NOW()
-                WHERE id = %s
-                RETURNING *
-                """,
-                (nouveau_statut, mecanicien_id, demande_id),
-            )
-            updated = cur.fetchone()
-            updated["montant_estime_formate"] = formater_gnf(updated.get("montant_estime_gnf") or 0)
-
-            creer_notification(
-                cur,
-                demande["client_id"],
-                "Mise à jour de votre demande",
-                f"Votre demande {demande['reference_code']} est maintenant : {nouveau_statut}.",
-            )
-        conn.commit()
-        return jsonify({"message": "Statut mis à jour.", "demande": updated}), 200
-    finally:
-        conn.close()
+# ---------------------------------------------------------------------------
+# Santé API
+# ---------------------------------------------------------------------------
+@app.route("/api/health", methods=["GET"])
+def health_check():
+    return jsonify(
+        {
+            "status": "ok",
+            "service": "MécaConnect Guinée API",
+            "storage": "postgres" if use_postgres() else "memory",
+            "currency": "GNF",
+            "country_code": "+224",
+            "timestamp": utc_now().isoformat(),
+        }
+    ), 200
 
 
-# ==============================================================================
-# Paiements en Francs guinéens (GNF) & Notifications
-# ==============================================================================
-@app.post("/api/paiements")
-@auth_required
-def enregistrer_paiement(user):
-    data = get_payload_any()
-    demande_id = data.get("demande_id")
-    montant_gnf = int(data.get("montant_gnf") or 0)
-    operateur = (data.get("operateur") or data.get("moyen_paiement") or "Orange Money").strip()
-    numero_telephone = normaliser_telephone_gn(
-        data.get("numero_telephone") or data.get("telephone") or user["telephone"]
+# ---------------------------------------------------------------------------
+# Authentification & OTP (6 chiffres, expiration 15 minutes)
+# ---------------------------------------------------------------------------
+@app.route("/api/auth/send-otp", methods=["POST"])
+def send_otp():
+    data = request.get_json(silent=True) or {}
+    channel = (data.get("channel") or "sms").strip().lower()
+    raw_target = (data.get("target") or "").strip()
+
+    if channel not in ("sms", "email"):
+        return jsonify({"error": "Canal de vérification invalide (sms ou email)."}), 400
+
+    if channel == "sms":
+        target = normalize_guinea_phone(raw_target)
+        if not is_valid_guinea_phone(target):
+            return jsonify(
+                {"error": "Numéro guinéen invalide. Utilisez le format +2246XXXXXXXX."}
+            ), 400
+    else:
+        target = raw_target.lower()
+        if "@" not in target or "." not in target.split("@")[-1]:
+            return jsonify({"error": "Adresse e-mail invalide."}), 400
+
+    code = f"{secrets.randbelow(900000) + 100000:06d}"
+    expires_at = utc_now() + timedelta(minutes=15)
+    message_text = (
+        f"MécaConnect Guinée : votre code de vérification est {code}. "
+        f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
     )
 
-    if montant_gnf <= 0:
-        return jsonify({"error": "Le montant en GNF doit être supérieur à zéro."}), 400
+    save_otp_record(target, channel, code, expires_at)
+    print(f"[OTP {channel.upper()}] -> {target} | {message_text}")
 
-    reference_paiement = f"PAY-{uuid.uuid4().hex[:8].upper()}"
+    response_body = {
+        "message": message_text,
+        "channel": channel,
+        "target": target,
+        "expires_at": expires_at.isoformat(),
+        "expires_in_minutes": 15,
+    }
+    if os.environ.get("EXPOSE_DEV_OTP", "true").lower() == "true":
+        response_body["dev_code"] = code
 
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO paiements_gnf (
-                    reference_paiement, demande_id, payeur_id, montant_gnf,
-                    operateur, numero_telephone, statut
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, 'confirme')
-                RETURNING *
-                """,
-                (
-                    reference_paiement,
-                    demande_id,
-                    user["id"],
-                    montant_gnf,
-                    operateur,
-                    numero_telephone,
-                ),
-            )
-            paiement = cur.fetchone()
-            paiement["montant_formate"] = formater_gnf(paiement["montant_gnf"])
-
-            creer_notification(
-                cur,
-                user["id"],
-                "Paiement enregistré",
-                f"Paiement de {formater_gnf(montant_gnf)} ({operateur}) — Réf: {reference_paiement}.",
-            )
-        conn.commit()
-        return jsonify({"message": "Paiement enregistré avec succès.", "paiement": paiement}), 201
-    finally:
-        conn.close()
+    return jsonify(response_body), 200
 
 
-@app.get("/api/notifications")
-@auth_required
-def lister_notifications(user):
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT * FROM notifications
-                WHERE utilisateur_id = %s
-                ORDER BY id DESC
-                """,
-                (user["id"],),
-            )
-            notifs = cur.fetchall()
-        return jsonify({"notifications": notifs}), 200
-    finally:
-        conn.close()
+@app.route("/api/auth/verify-otp", methods=["POST"])
+def verify_otp():
+    data = request.get_json(silent=True) or {}
+    channel = (data.get("channel") or "sms").strip().lower()
+    raw_target = (data.get("target") or "").strip()
+    code = "".join(ch for ch in str(data.get("code") or "") if ch.isdigit())
 
+    target = normalize_guinea_phone(raw_target) if channel == "sms" else raw_target.lower()
+    record = get_otp_record(target)
 
-# ==============================================================================
-# Administration
-# ==============================================================================
-@app.get("/api/admin/overview")
-@admin_required
-def admin_overview(admin_user):
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT u.id, u.nom_complet, u.email, u.telephone, u.role, u.statut_kyc,
-                       u.email_verifie, u.telephone_verifie, u.ville, u.quartier,
-                       u.specialite, u.actif, u.cree_le,
-                       d.type_document, d.numero_document, d.statut AS statut_document
-                FROM utilisateurs u
-                LEFT JOIN LATERAL (
-                    SELECT type_document, numero_document, statut
-                    FROM documents_kyc
-                    WHERE utilisateur_id = u.id
-                    ORDER BY id DESC
-                    LIMIT 1
-                ) d ON TRUE
-                ORDER BY u.id DESC
-                """
-            )
-            users = cur.fetchall()
+    if not record:
+        return jsonify({"error": "Aucun code actif trouvé pour cet identifiant."}), 400
 
-            cur.execute(
-                """
-                SELECT dm.*, cl.nom_complet AS client_nom, cl.telephone AS client_telephone
-                FROM demandes_intervention dm
-                LEFT JOIN utilisateurs cl ON cl.id = dm.client_id
-                ORDER BY dm.id DESC
-                """
-            )
-            demandes = cur.fetchall()
-            for dm in demandes:
-                dm["montant_estime_formate"] = formater_gnf(dm.get("montant_estime_gnf") or 0)
-
-            cur.execute(
-                """
-                SELECT p.*, dm.reference_code AS demande_ref
-                FROM paiements_gnf p
-                LEFT JOIN demandes_intervention dm ON dm.id = p.demande_id
-                ORDER BY p.id DESC
-                """
-            )
-            paiements = cur.fetchall()
-            for p in paiements:
-                p["montant_formate"] = formater_gnf(p.get("montant_gnf") or 0)
-
-        total_users = len(users)
-        chauffeurs = sum(1 for u in users if u.get("role") in ("client", "chauffeur"))
-        mecaniciens = sum(1 for u in users if u.get("role") == "mecanicien")
-        total_demandes = len(demandes)
-        pending_demandes = sum(1 for d in demandes if d.get("statut") == "en_attente")
-        total_revenus_gnf = sum(
-            int(p.get("montant_gnf") or 0)
-            for p in paiements
-            if p.get("statut") in ("confirme", "paye", None)
-        )
-
+    if utc_now() > record["expires_at"]:
+        delete_otp_record(target)
         return jsonify(
             {
-                "stats": {
-                    "total_users": total_users,
-                    "chauffeurs": chauffeurs,
-                    "mecaniciens": mecaniciens,
-                    "total_demandes": total_demandes,
-                    "pending_demandes": pending_demandes,
-                    "total_revenus_gnf": total_revenus_gnf,
-                    "total_revenus_formate": formater_gnf(total_revenus_gnf),
-                },
-                "users": users,
-                "demandes": demandes,
-                "paiements": paiements,
+                "error": "Ce code à 6 chiffres a expiré après 15 minutes. Demandez un nouveau code."
             }
-        ), 200
-    finally:
-        conn.close()
+        ), 400
+
+    if len(code) != 6 or code != record["code"]:
+        return jsonify({"error": "Code à 6 chiffres incorrect."}), 400
+
+    mark_otp_verified(target)
+    return jsonify(
+        {
+            "message": "Code vérifié avec succès. Ne partagez ce code à personne.",
+            "verified": True,
+            "target": target,
+        }
+    ), 200
 
 
-# ==============================================================================
-# Lancement local (Render utilise Gunicorn : backend.app:app)
-# ==============================================================================
+@app.route("/api/auth/register", methods=["POST"])
+def register():
+    data = request.get_json(silent=True) or {}
+    nom = (data.get("nom") or "").strip()
+    password = data.get("password") or ""
+    role = (data.get("role") or "chauffeur").strip().lower()
+    ville = (data.get("ville") or "Conakry").strip()
+    channel = (data.get("verification_channel") or "").strip().lower()
+
+    telephone = normalize_guinea_phone(data.get("telephone") or "")
+    email = (data.get("email") or "").strip().lower()
+
+    if role not in ("chauffeur", "mecanicien", "admin"):
+        role = "chauffeur"
+
+    if not nom or not password:
+        return jsonify({"error": "Le nom complet et le mot de passe sont obligatoires."}), 400
+
+    if len(password) < 4:
+        return jsonify({"error": "Le mot de passe doit contenir au moins 4 caractères."}), 400
+
+    has_phone = bool(telephone)
+    has_email = bool(email)
+
+    if not has_phone and not has_email:
+        return jsonify(
+            {"error": "Renseignez un numéro de téléphone (+224) ou une adresse e-mail."}
+        ), 400
+
+    if has_phone and not is_valid_guinea_phone(telephone):
+        return jsonify(
+            {"error": "Numéro guinéen invalide. Format attendu : +2246XXXXXXXX."}
+        ), 400
+
+    if has_email and ("@" not in email or "." not in email.split("@")[-1]):
+        return jsonify({"error": "Adresse e-mail invalide."}), 400
+
+    if has_phone and find_user_by_identifier(telephone):
+        return jsonify({"error": "Ce numéro de téléphone est déjà associé à un compte."}), 409
+
+    if has_email and find_user_by_identifier(email):
+        return jsonify({"error": "Cette adresse e-mail est déjà associée à un compte."}), 409
+
+    otp_target = telephone if (channel == "sms" or (not channel and has_phone)) else email
+    otp_record = get_otp_record(otp_target)
+    if otp_record:
+        if utc_now() > otp_record["expires_at"]:
+            delete_otp_record(otp_target)
+            return jsonify({"error": "Le code de vérification a expiré après 15 minutes."}), 400
+        if not otp_record.get("verified") and not data.get("verified"):
+            return jsonify(
+                {"error": "Veuillez valider le code à 6 chiffres avant de créer le compte."}
+            ), 400
+
+    user_id = str(uuid.uuid4())
+    user = {
+        "id": user_id,
+        "nom": nom,
+        "telephone": telephone if has_phone else "",
+        "email": email if has_email else "",
+        "role": role,
+        "ville": ville,
+        "password_hash": generate_password_hash(password),
+        "verified": True,
+        "created_at": utc_now(),
+    }
+
+    token = secrets.token_urlsafe(32)
+    create_user_record(user, token)
+    delete_otp_record(otp_target)
+
+    return jsonify(
+        {
+            "message": "Compte créé avec succès.",
+            "token": token,
+            "user": serialize_user(user, include_token=token),
+        }
+    ), 201
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def login():
+    data = request.get_json(silent=True) or {}
+    identifier = (
+        data.get("identifier")
+        or data.get("email")
+        or data.get("telephone")
+        or ""
+    ).strip()
+    password = data.get("password") or ""
+
+    if not identifier or not password:
+        return jsonify(
+            {"error": "Veuillez fournir votre téléphone (+224) ou e-mail et votre mot de passe."}
+        ), 400
+
+    user = find_user_by_identifier(identifier)
+    if not user or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Identifiants ou mot de passe incorrects."}), 401
+
+    token = secrets.token_urlsafe(32)
+    store_token_for_user(token, user["id"])
+
+    return jsonify(
+        {
+            "message": "Connexion réussie.",
+            "token": token,
+            "user": serialize_user(user, include_token=token),
+        }
+    ), 200
+
+
+@app.route("/api/auth/me", methods=["GET"])
+@require_auth
+def get_me():
+    return jsonify({"user": serialize_user(request.current_user)}), 200
+
+
+# ---------------------------------------------------------------------------
+# Interventions / Dépannage
+# ---------------------------------------------------------------------------
+@app.route("/api/interventions", methods=["GET"])
+def list_interventions():
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM interventions ORDER BY created_at DESC;")
+                rows = cur.fetchall()
+        for r in rows:
+            if hasattr(r.get("created_at"), "isoformat"):
+                r["created_at"] = r["created_at"].isoformat()
+            if hasattr(r.get("updated_at"), "isoformat"):
+                r["updated_at"] = r["updated_at"].isoformat()
+        return jsonify({"interventions": rows}), 200
+    return jsonify({"interventions": INTERVENTIONS_STORE}), 200
+
+
+@app.route("/api/interventions", methods=["POST"])
+@require_auth
+def create_intervention():
+    data = request.get_json(silent=True) or {}
+    user = request.current_user
+
+    intervention = {
+        "id": str(uuid.uuid4()),
+        "chauffeur_id": user["id"],
+        "chauffeur_nom": user["nom"],
+        "type_panne": (data.get("type_panne") or "Panne mécanique").strip(),
+        "localisation": (data.get("localisation") or user.get("ville") or "Conakry").strip(),
+        "description": (data.get("description") or "").strip(),
+        "montant_gnf": int(data.get("montant_gnf") or 150000),
+        "statut": "en_attente",
+        "mecanicien_id": None,
+        "mecanicien_nom": None,
+        "created_at": utc_now(),
+        "updated_at": None,
+    }
+
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO interventions (
+                        id, chauffeur_id, chauffeur_nom, type_panne, localisation,
+                        description, montant_gnf, statut, mecanicien_id, mecanicien_nom, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                    """,
+                    (
+                        intervention["id"],
+                        intervention["chauffeur_id"],
+                        intervention["chauffeur_nom"],
+                        intervention["type_panne"],
+                        intervention["localisation"],
+                        intervention["description"],
+                        intervention["montant_gnf"],
+                        intervention["statut"],
+                        None,
+                        None,
+                        intervention["created_at"],
+                    ),
+                )
+            conn.commit()
+    else:
+        INTERVENTIONS_STORE.insert(0, intervention)
+
+    serialized = {**intervention, "created_at": intervention["created_at"].isoformat()}
+    return jsonify({"message": "Demande d'intervention créée avec succès.", "intervention": serialized}), 201
+
+
+@app.route("/api/interventions/<intervention_id>/status", methods=["PATCH"])
+@require_auth
+def update_intervention_status(intervention_id: str):
+    data = request.get_json(silent=True) or {}
+    new_status = (data.get("statut") or "").strip().lower()
+    user = request.current_user
+
+    if new_status not in ("en_attente", "acceptee", "en_route", "terminee", "annulee"):
+        return jsonify({"error": "Statut d'intervention invalide."}), 400
+
+    updated_at = utc_now()
+    mech_id = user["id"] if new_status in ("acceptee", "en_route", "terminee") else None
+    mech_nom = user["nom"] if new_status in ("acceptee", "en_route", "terminee") else None
+
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE interventions
+                    SET statut = %s, mecanicien_id = %s, mecanicien_nom = %s, updated_at = %s
+                    WHERE id = %s
+                    RETURNING *;
+                    """,
+                    (new_status, mech_id, mech_nom, updated_at, intervention_id),
+                )
+                row = cur.fetchone()
+            conn.commit()
+        if not row:
+            return jsonify({"error": "Intervention introuvable."}), 404
+        if hasattr(row.get("created_at"), "isoformat"):
+            row["created_at"] = row["created_at"].isoformat()
+        if hasattr(row.get("updated_at"), "isoformat"):
+            row["updated_at"] = row["updated_at"].isoformat()
+        return jsonify({"message": "Statut mis à jour.", "intervention": row}), 200
+
+    for item in INTERVENTIONS_STORE:
+        if item["id"] == intervention_id:
+            item["statut"] = new_status
+            item["mecanicien_id"] = mech_id
+            item["mecanicien_nom"] = mech_nom
+            item["updated_at"] = updated_at.isoformat()
+            return jsonify({"message": "Statut mis à jour.", "intervention": item}), 200
+
+    return jsonify({"error": "Intervention introuvable."}), 404
+
+
+# ---------------------------------------------------------------------------
+# Paiements GNF
+# ---------------------------------------------------------------------------
+@app.route("/api/payments", methods=["GET"])
+def list_payments():
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM payments ORDER BY created_at DESC;")
+                rows = cur.fetchall()
+        for r in rows:
+            if hasattr(r.get("created_at"), "isoformat"):
+                r["created_at"] = r["created_at"].isoformat()
+        return jsonify({"payments": rows}), 200
+    return jsonify({"payments": PAYMENTS_STORE}), 200
+
+
+@app.route("/api/payments", methods=["POST"])
+@require_auth
+def create_payment():
+    data = request.get_json(silent=True) or {}
+    user = request.current_user
+
+    montant_gnf = int(data.get("montant_gnf") or 0)
+    mode_paiement = (data.get("mode_paiement") or data.get("operateur") or "orange_money").strip().lower()
+    telephone = normalize_guinea_phone(data.get("telephone") or user.get("telephone") or "")
+    om_validation_mode = (data.get("om_validation_mode") or "redirect").strip().lower()
+    om_promo_code = (data.get("om_promo_code") or "").strip()
+
+    if montant_gnf <= 0:
+        return jsonify({"error": "Le montant en GNF doit être supérieur à 0."}), 400
+
+    if mode_paiement not in {"orange_money", "mtn_momo", "carte_bancaire", "especes"}:
+        return jsonify({"error": "Mode de paiement non pris en charge."}), 400
+
+    payment_url = None
+    statut = "confirme"
+
+    if mode_paiement == "orange_money":
+        if om_validation_mode == "promo_code":
+            if not om_promo_code:
+                return jsonify(
+                    {"error": "Veuillez saisir le code promo / code de confirmation Orange Money."}
+                ), 400
+            statut = "confirme_par_code_orange_money"
+        else:
+            statut = "en_attente_confirmation_orange_money"
+            payment_url = (
+                f"https://webpayment.orange-money.com/gn"
+                f"?amount={montant_gnf}&currency=GNF&msisdn={telephone}"
+            )
+
+    payment = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "montant_gnf": montant_gnf,
+        "currency": "GNF",
+        "mode_paiement": mode_paiement,
+        "operateur": mode_paiement,
+        "om_validation_mode": om_validation_mode if mode_paiement == "orange_money" else None,
+        "om_promo_code": om_promo_code if mode_paiement == "orange_money" and om_validation_mode == "promo_code" else None,
+        "telephone": telephone,
+        "statut": statut,
+        "payment_url": payment_url,
+        "created_at": utc_now(),
+    }
+
+    if use_postgres():
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO payments (
+                        id, user_id, montant_gnf, currency, mode_paiement, operateur,
+                        om_validation_mode, om_promo_code, telephone, statut, payment_url, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                    """,
+                    (
+                        payment["id"],
+                        payment["user_id"],
+                        payment["montant_gnf"],
+                        payment["currency"],
+                        payment["mode_paiement"],
+                        payment["operateur"],
+                        payment["om_validation_mode"],
+                        payment["om_promo_code"],
+                        payment["telephone"],
+                        payment["statut"],
+                        payment["payment_url"],
+                        payment["created_at"],
+                    ),
+                )
+            conn.commit()
+    else:
+        PAYMENTS_STORE.insert(0, payment)
+
+    serialized = {**payment, "created_at": payment["created_at"].isoformat()}
+    response = {"message": "Transaction enregistrée.", "payment": serialized}
+    if payment_url:
+        response["payment_url"] = payment_url
+
+    return jsonify(response), 201
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true")

@@ -1,86 +1,123 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Paiements GNF — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MécaConnect Guinée — Paiement GNF</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
+  <header class="topbar">
+    <a href="index.html" class="brand-wrap">
+      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
+      <div>
+        <span class="brand-title">MécaConnect</span>
+        <span class="badge-gn">Guinée (+224)</span>
+      </div>
+    </a>
 
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="demande.html" class="sub-nav-link">🚨 Demande SOS</a>
-        <a href="mecanicien.html" class="sub-nav-link">🛠️ Missions</a>
-        <a href="paiement.html" class="sub-nav-link active">💳 Paiements GNF</a>
+    <div class="topbar-right">
+      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Membre</strong></span>
+      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+      </button>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item active">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
+  <nav class="main-nav" id="mainNav">
+    <a href="index.html" class="nav-link">Accueil</a>
+    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
+    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
+    <a href="paiement.html" class="nav-link active" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
+    <a href="profil.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Mon Profil</a>
 
-        <main class="main-content">
-            <section class="form-card">
-                <h1>💳 Paiement mobile en Francs guinéens (GNF)</h1>
-                <form id="paymentForm" novalidate>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="payAmountGnf">Montant (GNF) *</label>
-                            <input type="number" id="payAmountGnf" name="montant_gnf" value="150000" min="5000" step="5000" required />
-                        </div>
-
-                        <div class="form-group">
-                            <label for="payMethod">Opérateur mobile *</label>
-                            <select id="payMethod" name="operateur" required>
-                                <option value="Orange Money Guinée">🟠 Orange Money Guinée</option>
-                                <option value="MTN MoMo Guinée">🟡 MTN MoMo Guinée</option>
-                                <option value="Espèces (à l'atelier)">💵 Espèces (à l'atelier)</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="payPhone">Numéro mobile money (+224) *</label>
-                            <input type="tel" id="payPhone" name="telephone" placeholder="+224620000000" required />
-                        </div>
-                    </div>
-
-                    <div class="hero-actions">
-                        <button type="submit" class="btn-pay">Confirmer le paiement GNF</button>
-                    </div>
-
-                    <div id="paymentStatus" class="status-box hidden"></div>
-                </form>
-            </section>
-
-            <section class="card">
-                <h2>🧾 Historique des transactions</h2>
-                <div id="paymentsHistoryList"></div>
-            </section>
-        </main>
+    <div class="nav-auth-group">
+      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
     </div>
+  </nav>
 
-    <script src="app.js"></script>
+  <main class="container">
+    <section class="card" style="max-width:620px;margin:0 auto 18px;">
+      <h1>Régler une prestation (GNF)</h1>
+      <p style="color:var(--text-muted);">
+        Choisissez votre mode de paiement ci-dessous.
+      </p>
+
+      <form id="paymentForm">
+        <div class="form-group">
+          <label for="amountGnf">Montant à payer (en Francs guinéens - GNF)</label>
+          <input type="number" id="amountGnf" value="150000" min="1000" step="1000" required />
+          <p id="formattedAmount" style="font-weight:700;color:var(--primary);margin:6px 0 0;">
+            Montant à régler : 150 000 GNF
+          </p>
+        </div>
+
+        <label>Choisissez votre mode de paiement</label>
+        <div class="payment-methods-grid">
+          <button type="button" class="payment-method-card active" data-method="orange_money">
+            Orange Money Guinée
+          </button>
+          <button type="button" class="payment-method-card" data-method="mtn_momo">
+            MTN Mobile Money (MoMo)
+          </button>
+          <button type="button" class="payment-method-card" data-method="carte_bancaire">
+            Carte Bancaire (Visa / Mastercard)
+          </button>
+          <button type="button" class="payment-method-card" data-method="especes">
+            Espèces à l'atelier
+          </button>
+        </div>
+
+        <!-- Options spécifiques Orange Money -->
+        <div id="orangeMoneyOptionsPanel" class="om-subpanel">
+          <strong style="display:block;margin-bottom:8px;">Confirmation Orange Money :</strong>
+
+          <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;">
+            <input type="radio" name="omValidationMode" value="redirect" checked style="width:auto;" />
+            Redirection directe vers mon compte Orange Money pour confirmer
+          </label>
+
+          <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;margin-top:6px;">
+            <input type="radio" name="omValidationMode" value="promo_code" style="width:auto;" />
+            J'ai déjà un code promo / code de paiement généré par Orange Money
+          </label>
+
+          <div id="omRedirectInfo" class="security-notice" style="margin-top:10px;">
+            En validant, vous serez redirigé vers votre portail Orange Money pour autoriser le débit en toute sécurité.
+          </div>
+
+          <div id="omPromoCodeGroup" class="form-group hidden" style="margin-top:10px;margin-bottom:0;">
+            <label for="omPromoCode">Code promo / Code de confirmation Orange Money</label>
+            <input
+              type="text"
+              id="omPromoCode"
+              placeholder="Saisissez le code reçu depuis votre compte Orange Money"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="payPhone">Numéro de téléphone Mobile Money (+224)</label>
+          <input type="tel" id="payPhone" placeholder="+224620000000" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">
+          Confirmer le paiement
+        </button>
+        <p id="paymentStatus" class="hidden" style="margin-top:12px;font-weight:600;"></p>
+      </form>
+    </section>
+
+    <section class="card" style="max-width:620px;margin:0 auto;">
+      <h2>Historique de mes paiements</h2>
+      <div id="paymentsHistoryList">
+        <p>Chargement de l'historique...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

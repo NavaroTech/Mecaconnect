@@ -1,60 +1,48 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Espace Mécanicien — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MécaConnect Guinée — Espace Mécanicien</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
-
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="demande.html" class="sub-nav-link">🚨 Demande SOS</a>
-        <a href="mecanicien.html" class="sub-nav-link active">🛠️ Missions</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+  <header class="topbar">
+    <a href="index.html" class="brand-wrap">
+      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
+      <div>
+        <span class="brand-title">MécaConnect</span>
+        <span class="badge-gn">Espace Mécanicien</span>
+      </div>
+    </a>
+    <div class="topbar-right">
+      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Mécanicien</strong></span>
+      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
+        <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+      </button>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item active">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
-
-        <main class="main-content">
-            <section class="card">
-                <div class="page-header">
-                    <div>
-                        <h1>🛠️ Missions d'intervention disponibles</h1>
-                        <p class="kyc-hint">Acceptez ou clôturez les demandes de dépannage en Guinée.</p>
-                    </div>
-                    <span class="status-badge">Atelier actif</span>
-                </div>
-                <div id="mechanicMissionsList"></div>
-            </section>
-        </main>
+  <nav class="main-nav" id="mainNav">
+    <a href="index.html" class="nav-link">Accueil</a>
+    <a href="mecanicien.html" class="nav-link active" data-role-only="mecanicien">Espace Mécanicien</a>
+    <a href="paiement.html" class="nav-link" data-role-only="mecanicien,admin">Paiement GNF</a>
+    <a href="profil.html" class="nav-link" data-role-only="mecanicien,admin">Mon Profil</a>
+    <div class="nav-auth-group">
+      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
     </div>
+  </nav>
 
-    <script src="app.js"></script>
+  <main class="container">
+    <section class="card">
+      <h1>Demandes de dépannage disponibles</h1>
+      <p style="color:var(--text-muted);">
+        Acceptez les interventions proches de votre atelier et suivez leur avancement.
+      </p>
+      <div id="mechanicMissionsList"><p>Chargement des missions...</p></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

@@ -1,80 +1,79 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Espace Chauffeur — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MécaConnect Guinée — Espace Chauffeur</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
-
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="chauffeur.html" class="sub-nav-link active">🚗 Espace Chauffeur</a>
-        <a href="demande.html" class="sub-nav-link">🚨 Demande SOS</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+  <header class="topbar">
+    <a href="index.html" class="brand-wrap">
+      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
+      <div>
+        <span class="brand-title">MécaConnect</span>
+        <span class="badge-gn">Espace Chauffeur</span>
+      </div>
+    </a>
+    <div class="topbar-right">
+      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Chauffeur</strong></span>
+      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
+        <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+      </button>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item active">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
-
-        <main class="main-content">
-            <section class="card">
-                <div class="page-header">
-                    <div>
-                        <h1>🚗 Tableau de bord Chauffeur</h1>
-                        <p class="kyc-hint">Suivez vos demandes de dépannage et lancez une alerte SOS en quelques secondes.</p>
-                    </div>
-                    <a href="demande.html" class="btn-primary">🚨 Nouvelle demande SOS</a>
-                </div>
-
-                <div class="form-grid">
-                    <div class="card">
-                        <strong>Demandes actives</strong>
-                        <p id="driverActiveCount" style="font-size: 1.4rem; font-weight: 800; margin: 6px 0 0; color: var(--navy);">0</p>
-                    </div>
-                    <div class="card">
-                        <strong>Budget estimé cumulé</strong>
-                        <p id="driverTotalGnf" style="font-size: 1.4rem; font-weight: 800; margin: 6px 0 0; color: var(--orange-dark);">0 GNF</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="card">
-                <div class="section-head">
-                    <h2>📋 Historique de mes interventions</h2>
-                    <a href="paiement.html" class="btn-pay">💳 Régler en GNF</a>
-                </div>
-                <div id="driverRequestsList">
-                    <p class="kyc-hint">Chargement de vos interventions...</p>
-                </div>
-            </section>
-        </main>
+  <nav class="main-nav" id="mainNav">
+    <a href="index.html" class="nav-link">Accueil</a>
+    <a href="chauffeur.html" class="nav-link active" data-role-only="chauffeur">Espace Chauffeur</a>
+    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,admin">Paiement GNF</a>
+    <a href="profil.html" class="nav-link" data-role-only="chauffeur,admin">Mon Profil</a>
+    <div class="nav-auth-group">
+      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
     </div>
+  </nav>
 
-    <script src="app.js"></script>
+  <main class="container">
+    <section class="card">
+      <h1>Demander un dépannage d'urgence</h1>
+      <form id="breakdownForm">
+        <div class="form-group">
+          <label for="typePanne">Type de panne</label>
+          <select id="typePanne">
+            <option value="Panne moteur">Panne moteur / Démarrage</option>
+            <option value="Crevaison / Roue">Crevaison / Changement de roue</option>
+            <option value="Batterie / Électricité">Batterie / Panne électrique</option>
+            <option value="Remorquage plateau">Besoin d'un remorquage plateau</option>
+            <option value="Freins / Suspension">Freins / Amortisseurs</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="localisation">Votre position exacte (Quartier / Ville)</label>
+          <input type="text" id="localisation" placeholder="Ex. Kipé, Ratoma, Conakry" required />
+        </div>
+
+        <div class="form-group">
+          <label for="amountGnf">Budget proposé (GNF)</label>
+          <input type="number" id="amountGnf" value="150000" min="10000" step="5000" required />
+        </div>
+
+        <div class="form-group">
+          <label for="descriptionPanne">Détails complémentaires</label>
+          <textarea id="descriptionPanne" rows="3" placeholder="Modèle du véhicule, symptômes..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Envoyer la demande SOS</button>
+        <p id="driverStatus" class="hidden" style="margin-top:10px;font-weight:600;"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Mes demandes d'intervention</h2>
+      <div id="driverRequestsList"><p>Chargement...</p></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

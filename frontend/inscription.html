@@ -1,163 +1,136 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Inscription — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MécaConnect Guinée — Créer un compte</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body class="inscription-page">
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <a href="connexion.html" class="btn-ghost-auth auth-guest-only">Se connecter</a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand-wrap">
+      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
+      <div>
+        <span class="brand-title">MécaConnect</span>
+        <span class="badge-gn">Guinée (+224)</span>
+      </div>
+    </a>
 
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="inscription.html" class="sub-nav-link active">📝 Inscription</a>
-        <a href="connexion.html" class="sub-nav-link">🔐 Connexion</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+    <div class="topbar-right">
+      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Invité</strong></span>
+      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+      </button>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
+  <nav class="main-nav" id="mainNav">
+    <a href="index.html" class="nav-link">Accueil</a>
+    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
+    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
+    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
 
-        <main class="main-content">
-            <section class="form-card">
-                <div class="page-header">
-                    <div>
-                        <h1>📝 Créer un compte MécaConnect</h1>
-                        <p class="kyc-hint">Inscription rapide pour chauffeurs et mécaniciens en Guinée (+224) avec validation SMS et e-mail.</p>
-                    </div>
-                </div>
-
-                <form id="inscriptionForm" novalidate>
-                    <div class="section-title">1. Informations personnelles</div>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="nomComplet">Nom complet *</label>
-                            <input type="text" id="nomComplet" name="nom_complet" placeholder="Ex. Mamadou Alpha Bah" autocomplete="name" required />
-                        </div>
-
-                        <div class="form-group">
-                            <label for="telephone">Téléphone Guinée (+224) *</label>
-                            <div style="display: flex; gap: 8px; align-items: center;">
-                                <input type="tel" id="telephone" name="telephone" placeholder="Ex. +224 620 00 00 00" autocomplete="tel" required />
-                                <button type="button" id="sendSmsBtn" class="btn-secondary" style="white-space: nowrap;">Envoyer SMS</button>
-                            </div>
-                            <small id="smsStatusHint" class="kyc-hint" aria-live="polite">Formats acceptés : +224 6XX XX XX XX ou 6XX XX XX XX.</small>
-                        </div>
-
-                        <div class="form-group hidden" id="smsOtpGroup">
-                            <label for="smsOtp">Code SMS (+224 — 6 chiffres) *</label>
-                            <div style="display: flex; gap: 8px; align-items: center;">
-                                <input type="text" id="smsOtp" name="sms_otp" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="Ex. 192837" />
-                                <button type="button" id="verifySmsBtn" class="btn-primary" style="white-space: nowrap;">Valider SMS</button>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="email">Adresse e-mail *</label>
-                            <div style="display: flex; gap: 8px; align-items: center;">
-                                <input type="email" id="email" name="email" placeholder="Ex. mamadou@exemple.gn" autocomplete="email" required />
-                                <button type="button" id="sendOtpBtn" class="btn-secondary" style="white-space: nowrap;">Envoyer le code</button>
-                            </div>
-                            <small id="emailStatusHint" class="kyc-hint" aria-live="polite">Un code à 6 chiffres sera envoyé par e-mail.</small>
-                        </div>
-
-                        <div class="form-group hidden" id="otpGroup">
-                            <label for="emailOtp">Code de vérification e-mail (6 chiffres) *</label>
-                            <div style="display: flex; gap: 8px; align-items: center;">
-                                <input type="text" id="emailOtp" name="email_otp" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="Ex. 482910" />
-                                <button type="button" id="verifyOtpBtn" class="btn-primary" style="white-space: nowrap;">Valider le code</button>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="roleCompte">Rôle sur la plateforme *</label>
-                            <select id="roleCompte" name="role" required>
-                                <option value="chauffeur">🚗 Chauffeur</option>
-                                <option value="mecanicien">🛠️ Mécanicien / Atelier</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="ville">Ville / Préfecture *</label>
-                            <select id="ville" name="ville" required>
-                                <option value="Conakry">Conakry</option>
-                                <option value="Labé">Labé</option>
-                                <option value="Kankan">Kankan</option>
-                                <option value="Nzérékoré">Nzérékoré</option>
-                                <option value="Mamou">Mamou</option>
-                                <option value="Kindia">Kindia</option>
-                                <option value="Boké">Boké</option>
-                                <option value="Faranah">Faranah</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="quartier">Quartier / Commune *</label>
-                            <input type="text" id="quartier" name="quartier" placeholder="Ex. Kipé, Daka ou Centre-ville" required />
-                        </div>
-
-                        <div class="form-group">
-                            <label for="refAtelier">Nom ou spécialité de l'atelier (si mécanicien)</label>
-                            <input type="text" id="refAtelier" name="ref_atelier" placeholder="Ex. Garage Central Labé" />
-                        </div>
-                    </div>
-
-                    <div class="section-title">2. Sécurité du compte</div>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="motDePasse">Mot de passe *</label>
-                            <input type="password" id="motDePasse" name="mot_de_passe" minlength="6" autocomplete="new-password" placeholder="Minimum 6 caractères" required />
-                        </div>
-
-                        <div class="form-group">
-                            <label for="confirmMotDePasse">Confirmer le mot de passe *</label>
-                            <input type="password" id="confirmMotDePasse" name="confirm_mot_de_passe" minlength="6" autocomplete="new-password" placeholder="Répétez le mot de passe" required />
-                        </div>
-                    </div>
-
-                    <div class="hero-actions">
-                        <button type="submit" id="submitInscriptionBtn" class="btn-primary">Créer mon compte</button>
-                        <button type="reset" class="btn-secondary">Réinitialiser</button>
-                        <a href="connexion.html" class="btn-secondary">J'ai déjà un compte</a>
-                    </div>
-
-                    <div id="inscriptionFeedback" class="status-box hidden" role="status" aria-live="polite"></div>
-                </form>
-            </section>
-        </main>
+    <div class="nav-auth-group">
+      <a href="connexion.html" class="btn btn-secondary">Se connecter</a>
     </div>
+  </nav>
 
-    <div class="mechanical-stage" aria-hidden="true">
-        <div class="mechanical-track">
-            <span>⚙️</span><span>🔧</span><span>🔩</span><span>🛠️</span><span>🚗</span><span>⚡</span>
-            <span>⚙️</span><span>🔧</span><span>🔩</span><span>🛠️</span><span>🚗</span><span>⚡</span>
+  <main class="container">
+    <section class="card" style="max-width:560px;margin:0 auto;">
+      <h1>Créer un compte</h1>
+      <p style="color:var(--text-muted);">
+        Choisissez de vous inscrire avec votre <strong>numéro de téléphone (+224)</strong> ou votre
+        <strong>adresse e-mail</strong>, puis validez le code de vérification à 6 chiffres.
+      </p>
+
+      <form id="registerForm">
+        <div class="form-group">
+          <label for="regNom">Nom complet</label>
+          <input type="text" id="regNom" placeholder="Ex. Mamadou Diallo" required />
         </div>
-    </div>
 
-    <script src="app.js"></script>
+        <div class="form-group">
+          <label for="regRole">Vous êtes :</label>
+          <select id="regRole" required>
+            <option value="chauffeur">Chauffeur (je cherche un mécanicien / dépannage)</option>
+            <option value="mecanicien">Mécanicien / Atelier (je propose mes services)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="regVille">Ville / Région</label>
+          <input type="text" id="regVille" value="Conakry" placeholder="Conakry, Labé, Kankan, N'Zérékoré..." required />
+        </div>
+
+        <label>Méthode de vérification du compte</label>
+        <div class="channel-tabs">
+          <button type="button" id="tabPhoneChannel" class="channel-tab-btn active">
+            Par Téléphone (+224)
+          </button>
+          <button type="button" id="tabEmailChannel" class="channel-tab-btn">
+            Par Adresse E-mail
+          </button>
+        </div>
+
+        <div class="form-group" id="phoneRegisterBlock">
+          <label for="regPhone">Numéro de téléphone Guinée (+224)</label>
+          <div class="inline-row">
+            <input type="tel" id="regPhone" placeholder="+224620000000" />
+            <button type="button" id="sendOtpBtn" class="btn btn-secondary">Envoyer le code SMS</button>
+          </div>
+        </div>
+
+        <div class="form-group hidden" id="emailRegisterBlock">
+          <label for="regEmail">Adresse e-mail</label>
+          <div class="inline-row">
+            <input type="email" id="regEmail" placeholder="exemple@domaine.com" />
+            <button type="button" id="sendOtpBtnEmail" class="btn btn-secondary" onclick="document.getElementById('sendOtpBtn').click()">
+              Envoyer le code Mail
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="otpCodeInput">Code de vérification à 6 chiffres</label>
+          <div class="inline-row">
+            <input type="text" id="otpCodeInput" maxlength="6" inputmode="numeric" placeholder="000000" />
+            <button type="button" id="verifyOtpBtn" class="btn btn-primary">Vérifier le code</button>
+          </div>
+          <div class="security-notice">
+            Un code à 6 chiffres valable <strong>15 minutes</strong> vous est envoyé.
+            <strong>Ne partagez ce code à personne.</strong>
+          </div>
+          <p id="otpCountdown" style="font-size:0.88rem;font-weight:600;margin:6px 0 0;"></p>
+        </div>
+
+        <div class="form-group">
+          <label for="regPassword">Mot de passe</label>
+          <input type="password" id="regPassword" placeholder="Choisissez un mot de passe" required />
+        </div>
+
+        <div class="form-group">
+          <label>Selfie de sécurité KYC (optionnel)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <button type="button" id="startCameraBtn" class="btn btn-secondary">Activer la caméra</button>
+            <button type="button" id="captureSelfieBtn" class="btn btn-secondary">Capturer le selfie</button>
+          </div>
+          <video id="kycVideo" class="hidden" playsinline style="width:100%;max-height:220px;border-radius:8px;"></video>
+          <canvas id="kycCanvas" class="hidden"></canvas>
+          <img id="selfiePreview" class="hidden" alt="Aperçu selfie" style="width:120px;height:120px;object-fit:cover;border-radius:8px;margin-top:8px;" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Créer mon compte</button>
+        <p id="registerStatus" class="hidden" style="margin-top:12px;font-weight:600;"></p>
+      </form>
+
+      <p style="margin-top:16px;text-align:center;">
+        Vous avez déjà un compte ? <a href="connexion.html">Se connecter</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>
