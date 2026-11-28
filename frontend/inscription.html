@@ -42,7 +42,7 @@
       <h1>Créer un compte</h1>
       <p style="color:var(--text-muted);">
         Choisissez de vous inscrire avec votre <strong>numéro de téléphone (+224)</strong> ou votre
-        <strong>adresse e-mail</strong>, puis validez le code de vérification à 6 chiffres.
+        <strong>adresse e-mail</strong>, puis validez le code de vérification à 6 chiffres envoyé sur votre téléphone ou boîte mail.
       </p>
 
       <form id="registerForm">
@@ -75,10 +75,10 @@
         </div>
 
         <div class="form-group" id="phoneRegisterBlock">
-          <label for="regPhone">Numéro de téléphone Guinée (+224)</label>
+          <label for="regPhone">Numéro de téléphone portable Guinée (+224)</label>
           <div class="inline-row">
             <input type="tel" id="regPhone" placeholder="+224620000000" />
-            <button type="button" id="sendOtpBtn" class="btn btn-secondary">Envoyer le code SMS</button>
+            <button type="button" id="sendOtpBtn" class="btn btn-secondary">Envoyer le SMS</button>
           </div>
         </div>
 
@@ -99,7 +99,7 @@
             <button type="button" id="verifyOtpBtn" class="btn btn-primary">Vérifier le code</button>
           </div>
           <div class="security-notice">
-            Un code à 6 chiffres valable <strong>15 minutes</strong> vous est envoyé.
+            Un code à 6 chiffres valable <strong>15 minutes</strong> est envoyé par SMS sur votre téléphone portable.
             <strong>Ne partagez ce code à personne.</strong>
           </div>
           <p id="otpCountdown" style="font-size:0.88rem;font-weight:600;margin:6px 0 0;"></p>
@@ -108,17 +108,6 @@
         <div class="form-group">
           <label for="regPassword">Mot de passe</label>
           <input type="password" id="regPassword" placeholder="Choisissez un mot de passe" required />
-        </div>
-
-        <div class="form-group">
-          <label>Selfie de sécurité KYC (optionnel)</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <button type="button" id="startCameraBtn" class="btn btn-secondary">Activer la caméra</button>
-            <button type="button" id="captureSelfieBtn" class="btn btn-secondary">Capturer le selfie</button>
-          </div>
-          <video id="kycVideo" class="hidden" playsinline style="width:100%;max-height:220px;border-radius:8px;"></video>
-          <canvas id="kycCanvas" class="hidden"></canvas>
-          <img id="selfiePreview" class="hidden" alt="Aperçu selfie" style="width:120px;height:120px;object-fit:cover;border-radius:8px;margin-top:8px;" />
         </div>
 
         <button type="submit" class="btn btn-primary" style="width:100%;">Créer mon compte</button>

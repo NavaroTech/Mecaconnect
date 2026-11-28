@@ -1,8 +1,12 @@
+import base64
+import json
 import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -38,7 +42,6 @@ CORS(
     methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
 )
 
-# Stockage de secours en mémoire si DATABASE_URL n'est pas configurée
 OTP_STORE = {}
 TOKENS_STORE = {}
 USERS_BY_ID = {}
@@ -150,6 +153,132 @@ def normalize_guinea_phone(phone: str) -> str:
 def is_valid_guinea_phone(phone: str) -> bool:
     norm = normalize_guinea_phone(phone)
     return len(norm) == 13 and norm.startswith("+2246") and norm[1:].isdigit()
+
+
+def send_sms_via_gateway(phone_number: str, message_text: str) -> tuple[bool, str]:
+    """
+    Envoie un SMS réel vers un numéro de téléphone portable (+224...).
+    Supporte :
+      0) Africa's Talking (Sandbox & Production) : AT_USERNAME, AT_API_KEY (optionnel : AT_SENDER_ID)
+      1) Twilio : TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER (ou TWILIO_MESSAGING_SERVICE_SID)
+      2) Passerelle HTTP générique : SMS_API_URL, SMS_API_KEY, SMS_SENDER
+    """
+    at_username = os.environ.get("AT_USERNAME", "").strip()
+    at_api_key = os.environ.get("AT_API_KEY", "").strip()
+    at_sender_id = os.environ.get("AT_SENDER_ID", "").strip()
+
+    if at_username and at_api_key:
+        url = (
+            "https://api.sandbox.africastalking.com/version1/messaging"
+            if at_username.lower() == "sandbox"
+            else "https://api.africastalking.com/version1/messaging"
+        )
+        payload = {
+            "username": at_username,
+            "to": phone_number,
+            "message": message_text,
+        }
+        if at_sender_id:
+            payload["from"] = at_sender_id
+
+        data_encoded = urlencode(payload).encode("utf-8")
+        req = Request(
+            url,
+            data=data_encoded,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "apiKey": at_api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(req, timeout=15) as resp:
+                raw_body = resp.read().decode("utf-8", errors="replace")
+                if 200 <= resp.status < 300:
+                    try:
+                        parsed = json.loads(raw_body)
+                        recipients = (
+                            parsed.get("SMSMessageData", {})
+                            .get("Recipients", [])
+                        )
+                        if recipients:
+                            status_txt = str(recipients[0].get("status", ""))
+                            if status_txt.lower() not in ("success", "sent", "queued", ""):
+                                return False, f"Africa's Talking : {status_txt} ({raw_body})"
+                    except Exception:
+                        pass
+                    return True, "SMS envoyé via Africa's Talking."
+                return False, f"Échec Africa's Talking (code {resp.status}) : {raw_body}"
+        except Exception as exc:
+            return False, f"Erreur envoi SMS Africa's Talking : {exc}"
+
+    twilio_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+    twilio_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+    twilio_from = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
+    twilio_msg_sid = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "").strip()
+
+    if twilio_sid and twilio_token and (twilio_from or twilio_msg_sid):
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json"
+        payload = {"To": phone_number, "Body": message_text}
+        if twilio_msg_sid:
+            payload["MessagingServiceSid"] = twilio_msg_sid
+        else:
+            payload["From"] = twilio_from
+
+        data_encoded = urlencode(payload).encode("utf-8")
+        basic_auth = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode("utf-8")).decode("ascii")
+        req = Request(
+            url,
+            data=data_encoded,
+            headers={
+                "Authorization": f"Basic {basic_auth}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(req, timeout=15) as resp:
+                if 200 <= resp.status < 300:
+                    return True, "SMS envoyé via Twilio."
+                return False, f"Échec Twilio (code {resp.status})."
+        except Exception as exc:
+            return False, f"Erreur envoi SMS Twilio : {exc}"
+
+    sms_api_url = os.environ.get("SMS_API_URL", "").strip()
+    sms_api_key = os.environ.get("SMS_API_KEY", "").strip()
+    sms_sender = os.environ.get("SMS_SENDER", "MecaConnect").strip()
+
+    if sms_api_url and sms_api_key:
+        body = json.dumps(
+            {
+                "to": phone_number,
+                "sender": sms_sender,
+                "message": message_text,
+            }
+        ).encode("utf-8")
+        req = Request(
+            sms_api_url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {sms_api_key}",
+                "x-api-key": sms_api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(req, timeout=15) as resp:
+                if 200 <= resp.status < 300:
+                    return True, "SMS envoyé via passerelle SMS."
+                return False, f"Échec passerelle SMS (code {resp.status})."
+        except Exception as exc:
+            return False, f"Erreur passerelle SMS : {exc}"
+
+    return False, (
+        "Aucune passerelle SMS n'est configurée sur le serveur "
+        "(définissez AT_USERNAME/AT_API_KEY ou TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER)."
+    )
 
 
 def serialize_user(user: dict, include_token: str | None = None) -> dict:
@@ -338,16 +467,12 @@ def require_auth(fn):
     return wrapper
 
 
-# Initialise les tables si PostgreSQL / Supabase est configuré
 try:
     init_db()
 except Exception as exc:
     print(f"[DB INIT WARNING] {exc}")
 
 
-# ---------------------------------------------------------------------------
-# Santé API
-# ---------------------------------------------------------------------------
 @app.route("/api/health", methods=["GET"])
 def health_check():
     return jsonify(
@@ -362,9 +487,6 @@ def health_check():
     ), 200
 
 
-# ---------------------------------------------------------------------------
-# Authentification & OTP (6 chiffres, expiration 15 minutes)
-# ---------------------------------------------------------------------------
 @app.route("/api/auth/send-otp", methods=["POST"])
 def send_otp():
     data = request.get_json(silent=True) or {}
@@ -392,17 +514,27 @@ def send_otp():
         f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
     )
 
+    if channel == "sms":
+        sent_ok, provider_info = send_sms_via_gateway(target, message_text)
+        if not sent_ok:
+            return jsonify({"error": provider_info}), 502
+
     save_otp_record(target, channel, code, expires_at)
-    print(f"[OTP {channel.upper()}] -> {target} | {message_text}")
 
     response_body = {
-        "message": message_text,
+        "message": (
+            f"Code à 6 chiffres envoyé par SMS au {target}. "
+            f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
+            if channel == "sms"
+            else f"Code à 6 chiffres envoyé par e-mail à {target}. "
+            f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
+        ),
         "channel": channel,
         "target": target,
         "expires_at": expires_at.isoformat(),
         "expires_in_minutes": 15,
     }
-    if os.environ.get("EXPOSE_DEV_OTP", "true").lower() == "true":
+    if os.environ.get("EXPOSE_DEV_OTP", "false").lower() == "true":
         response_body["dev_code"] = code
 
     return jsonify(response_body), 200
@@ -487,14 +619,19 @@ def register():
 
     otp_target = telephone if (channel == "sms" or (not channel and has_phone)) else email
     otp_record = get_otp_record(otp_target)
-    if otp_record:
-        if utc_now() > otp_record["expires_at"]:
-            delete_otp_record(otp_target)
-            return jsonify({"error": "Le code de vérification a expiré après 15 minutes."}), 400
-        if not otp_record.get("verified") and not data.get("verified"):
-            return jsonify(
-                {"error": "Veuillez valider le code à 6 chiffres avant de créer le compte."}
-            ), 400
+    if not otp_record:
+        return jsonify(
+            {"error": "Veuillez d'abord demander et vérifier le code à 6 chiffres."}
+        ), 400
+
+    if utc_now() > otp_record["expires_at"]:
+        delete_otp_record(otp_target)
+        return jsonify({"error": "Le code de vérification a expiré après 15 minutes."}), 400
+
+    if not otp_record.get("verified"):
+        return jsonify(
+            {"error": "Veuillez valider le code à 6 chiffres avant de créer le compte."}
+        ), 400
 
     user_id = str(uuid.uuid4())
     user = {
@@ -560,9 +697,6 @@ def get_me():
     return jsonify({"user": serialize_user(request.current_user)}), 200
 
 
-# ---------------------------------------------------------------------------
-# Interventions / Dépannage
-# ---------------------------------------------------------------------------
 @app.route("/api/interventions", methods=["GET"])
 def list_interventions():
     if use_postgres():
@@ -679,9 +813,6 @@ def update_intervention_status(intervention_id: str):
     return jsonify({"error": "Intervention introuvable."}), 404
 
 
-# ---------------------------------------------------------------------------
-# Paiements GNF
-# ---------------------------------------------------------------------------
 @app.route("/api/payments", methods=["GET"])
 def list_payments():
     if use_postgres():

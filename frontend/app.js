@@ -68,7 +68,6 @@
     return "profil.html";
   }
 
-  // Protection des pages privées et séparation stricte des rôles Chauffeur / Mécanicien
   function enforceRouteAccess() {
     const page = getCurrentPage();
     const loggedIn = isAuthenticated();
@@ -172,7 +171,6 @@
     el.style.color = type === "success" ? "#15803d" : type === "error" ? "#dc2626" : "#1d4ed8";
   }
 
-  // Supprime tout élément technique résiduel (Vérification API, Tester l'API, etc.)
   function removeTechnicalWidgets() {
     ["btnTestApi", "apiStatusBadge", "quickEstimateSection"].forEach((id) => {
       const el = document.getElementById(id);
@@ -180,7 +178,6 @@
     });
   }
 
-  // Menu mobile à trois barres horizontales (Hamburger)
   function initMobileHamburgerMenu() {
     const toggleBtn = document.getElementById("mobileMenuToggle");
     const mainNav = document.getElementById("mainNav");
@@ -199,9 +196,6 @@
     });
   }
 
-  // Navigation dynamique :
-  // - Visiteur non connecté : voit toutes les rubriques (Chauffeur, Mécanicien, etc.), mais cliquer dessus redirige vers connexion.html
-  // - Utilisateur connecté : séparation stricte (Chauffeur ne voit pas Mécanicien, et inversement)
   function updateNavigationAndAccess() {
     const user = getStoredUser();
     const loggedIn = isAuthenticated();
@@ -224,7 +218,6 @@
       el.style.display = loggedIn ? "" : "none";
     });
 
-    // Filtrage strict par rôle une fois connecté
     document.querySelectorAll("[data-role-only]").forEach((el) => {
       const allowedRoles = (el.getAttribute("data-role-only") || "")
         .split(",")
@@ -232,7 +225,6 @@
         .filter(Boolean);
 
       if (!loggedIn) {
-        // Visiteur : voit les rubriques pour découvrir la plateforme
         el.style.display = "";
       } else if (allowedRoles.includes(role)) {
         el.style.display = "";
@@ -241,7 +233,6 @@
       }
     });
 
-    // Intercepter les clics des visiteurs non connectés vers les espaces privés -> redirection vers connexion.html
     document.querySelectorAll("a[href]").forEach((link) => {
       const rawHref = link.getAttribute("href") || "";
       const targetPage = rawHref.split("?")[0].toLowerCase();
@@ -266,7 +257,6 @@
     });
   }
 
-  // Page de connexion (connexion.html)
   function initLoginPage() {
     const form = document.getElementById("loginForm");
     if (!form) return;
@@ -328,19 +318,15 @@
     });
   }
 
-  // Page d'inscription (inscription.html) :
-  // - Choix entre Numéro de téléphone (+224) OU Adresse e-mail
-  // - Vérification OTP à 6 chiffres valable 15 min avec message "Ne partagez ce code à personne"
   function initRegisterPage() {
     const form = document.getElementById("registerForm");
     if (!form) return;
 
     const state = {
-      channel: "sms", // "sms" (téléphone) ou "email"
+      channel: "sms",
       verified: false,
       expiresAt: null,
-      timerId: null,
-      selfieDataUrl: ""
+      timerId: null
     };
 
     const statusBox = document.getElementById("registerStatus");
@@ -441,7 +427,14 @@
 
         try {
           state.verified = false;
-          setStatusMessage(statusBox, "Envoi du code de vérification à 6 chiffres...", "info");
+          setStatusMessage(
+            statusBox,
+            state.channel === "sms"
+              ? `Envoi du SMS avec le code à 6 chiffres vers ${target}...`
+              : `Envoi du code à 6 chiffres par e-mail à ${target}...`,
+            "info"
+          );
+
           const res = await apiRequest("/auth/send-otp", {
             method: "POST",
             body: JSON.stringify({
@@ -453,11 +446,12 @@
           });
 
           startCountdown(res.expires_at);
-          const channelLabel = state.channel === "sms" ? `par SMS au ${target}` : `par e-mail à ${target}`;
-          const testHint = res.dev_code ? ` [Code test : ${res.dev_code}]` : "";
           setStatusMessage(
             statusBox,
-            `Code à 6 chiffres envoyé ${channelLabel}. Ce code expire dans 15 minutes. Ne partagez ce code à personne.${testHint}`,
+            res.message ||
+              (state.channel === "sms"
+                ? `Code à 6 chiffres envoyé par SMS au ${target}. Ce code expire dans 15 minutes. Ne partagez ce code à personne.`
+                : `Code à 6 chiffres envoyé par e-mail à ${target}. Ce code expire dans 15 minutes. Ne partagez ce code à personne.`),
             "success"
           );
         } catch (err) {
@@ -476,7 +470,7 @@
         if (otpInput) otpInput.value = code;
 
         if (!/^\d{6}$/.test(code)) {
-          setStatusMessage(statusBox, "Veuillez saisir le code exact à 6 chiffres.", "error");
+          setStatusMessage(statusBox, "Veuillez saisir le code exact à 6 chiffres reçu par SMS ou e-mail.", "error");
           return;
         }
         if (state.expiresAt && Date.now() > state.expiresAt) {
@@ -500,7 +494,7 @@
             state.timerId = null;
           }
           if (countdownEl) {
-            countdownEl.textContent = "Identifiant vérifié avec succès.";
+            countdownEl.textContent = "Code vérifié avec succès.";
             countdownEl.style.color = "#15803d";
           }
           setStatusMessage(statusBox, "Vérification réussie ! Vous pouvez finaliser la création du compte.", "success");
@@ -508,53 +502,6 @@
           state.verified = false;
           setStatusMessage(statusBox, err.message, "error");
         }
-      });
-    }
-
-    // Caméra Selfie KYC (optionnelle ou requise selon configuration)
-    const startCameraBtn = document.getElementById("startCameraBtn");
-    const captureSelfieBtn = document.getElementById("captureSelfieBtn");
-    const videoEl = document.getElementById("kycVideo");
-    const canvasEl = document.getElementById("kycCanvas");
-    const selfiePreview = document.getElementById("selfiePreview");
-    let mediaStream = null;
-
-    if (startCameraBtn && videoEl) {
-      startCameraBtn.addEventListener("click", async () => {
-        try {
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "user" },
-            audio: false
-          });
-          videoEl.srcObject = mediaStream;
-          videoEl.classList.remove("hidden");
-          await videoEl.play();
-          setStatusMessage(statusBox, "Caméra activée. Capturez votre selfie de vérification.", "info");
-        } catch (err) {
-          setStatusMessage(statusBox, `Caméra indisponible : ${err.message}`, "error");
-        }
-      });
-    }
-
-    if (captureSelfieBtn && videoEl && canvasEl) {
-      captureSelfieBtn.addEventListener("click", () => {
-        if (!videoEl.videoWidth) {
-          setStatusMessage(statusBox, "Activez d'abord la caméra.", "error");
-          return;
-        }
-        canvasEl.width = videoEl.videoWidth;
-        canvasEl.height = videoEl.videoHeight;
-        canvasEl.getContext("2d").drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
-        state.selfieDataUrl = canvasEl.toDataURL("image/jpeg", 0.85);
-        if (selfiePreview) {
-          selfiePreview.src = state.selfieDataUrl;
-          selfiePreview.classList.remove("hidden");
-        }
-        if (mediaStream) {
-          mediaStream.getTracks().forEach((t) => t.stop());
-          mediaStream = null;
-        }
-        setStatusMessage(statusBox, "Selfie capturé avec succès.", "success");
       });
     }
 
@@ -582,7 +529,7 @@
       if (!state.verified) {
         setStatusMessage(
           statusBox,
-          "Veuillez d'abord vérifier le code à 6 chiffres reçu par SMS ou e-mail avant de créer votre compte.",
+          "Veuillez d'abord vérifier le code à 6 chiffres reçu sur votre téléphone ou e-mail avant de créer votre compte.",
           "error"
         );
         return;
@@ -600,8 +547,7 @@
             ville,
             password,
             verification_channel: state.channel,
-            verified: true,
-            selfie_data: state.selfieDataUrl || undefined
+            verified: true
           })
         });
 
@@ -615,9 +561,6 @@
     });
   }
 
-  // Page de paiement GNF (paiement.html) :
-  // - Choix entre plusieurs modes : Orange Money, MTN MoMo, Carte Bancaire, Espèces
-  // - Si Orange Money : choix entre redirection vers son compte Orange Money OU saisie d'un code promo/autorisation Orange Money
   function initPaymentPage() {
     if (getCurrentPage() !== "paiement.html") return;
     const form = document.getElementById("paymentForm");
@@ -631,7 +574,7 @@
     const user = getStoredUser();
 
     let selectedMethod = "orange_money";
-    let selectedOmMode = "redirect"; // "redirect" ou "promo_code"
+    let selectedOmMode = "redirect";
 
     function updatePaymentModeUI() {
       document.querySelectorAll(".payment-method-card").forEach((card) => {
@@ -741,7 +684,6 @@
           })
         });
 
-        // Si Orange Money avec redirection vers le compte/portail Orange Money
         if (selectedMethod === "orange_money" && selectedOmMode === "redirect") {
           const paymentUrl =
             res.payment_url ||
@@ -774,7 +716,6 @@
     loadPayments();
   }
 
-  // Page profil (profil.html)
   function initProfilePage() {
     if (getCurrentPage() !== "profil.html") return;
     const user = getStoredUser();
@@ -793,7 +734,6 @@
     });
   }
 
-  // Page chauffeur & demande (chauffeur.html, demande.html)
   function initDriverPage() {
     if (!["chauffeur.html", "demande.html"].includes(getCurrentPage())) return;
     const form = document.getElementById("breakdownForm");
@@ -858,7 +798,6 @@
     loadRequests();
   }
 
-  // Page mécanicien (mecanicien.html)
   function initMechanicPage() {
     if (getCurrentPage() !== "mecanicien.html") return;
     const container = document.getElementById("mechanicMissionsList");
