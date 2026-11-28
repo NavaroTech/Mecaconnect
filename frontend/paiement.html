@@ -3,121 +3,262 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MécaConnect Guinée — Paiement GNF</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Paiement GNF — MécaConnect Guinée</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f97316;
+      --accent-hover: #ea580c;
+      --success: #22c55e;
+      --error: #ef4444;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .top-bar a {
+      color: #fdba74;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+
+    .top-bar a:hover {
+      text-decoration: underline;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 20px;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+      color: #e2e8f0;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .om-box {
+      background: rgba(249, 115, 22, 0.08);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .om-box.visible {
+      display: block;
+    }
+
+    .promo-field {
+      display: none;
+      margin-top: 12px;
+    }
+
+    .promo-field.visible {
+      display: block;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .alert {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .alert.visible {
+      display: block;
+    }
+
+    .alert.success {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #dcfce7;
+    }
+
+    .alert.error {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fee2e2;
+    }
+
+    .receipt {
+      margin-top: 12px;
+      background: var(--card-2);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+    }
+
+    .receipt div {
+      margin-bottom: 4px;
+    }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <a href="index.html" class="brand-wrap">
-      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
-      <div>
-        <span class="brand-title">MécaConnect</span>
-        <span class="badge-gn">Guinée (+224)</span>
-      </div>
-    </a>
-
-    <div class="topbar-right">
-      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Membre</strong></span>
-      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-      </button>
+  <div class="container">
+    <div class="top-bar">
+      <a href="/index.html">← Accueil</a>
+      <a href="/inscription.html">Inscription / Connexion</a>
     </div>
-  </header>
 
-  <nav class="main-nav" id="mainNav">
-    <a href="index.html" class="nav-link">Accueil</a>
-    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
-    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
-    <a href="paiement.html" class="nav-link active" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
-    <a href="profil.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Mon Profil</a>
+    <div class="card">
+      <h1>Paiement d'intervention (GNF)</h1>
+      <p class="subtitle">Réglez votre prestation en Francs Guinéens (GNF) — Guinée (+224)</p>
 
-    <div class="nav-auth-group">
-      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
-    </div>
-  </nav>
-
-  <main class="container">
-    <section class="card" style="max-width:620px;margin:0 auto 18px;">
-      <h1>Régler une prestation (GNF)</h1>
-      <p style="color:var(--text-muted);">
-        Choisissez votre mode de paiement ci-dessous.
-      </p>
-
-      <form id="paymentForm">
+      <form id="payment-form">
         <div class="form-group">
-          <label for="amountGnf">Montant à payer (en Francs guinéens - GNF)</label>
-          <input type="number" id="amountGnf" value="150000" min="1000" step="1000" required />
-          <p id="formattedAmount" style="font-weight:700;color:var(--primary);margin:6px 0 0;">
-            Montant à régler : 150 000 GNF
-          </p>
+          <label for="montant-gnf">Montant (GNF)</label>
+          <input
+            type="number"
+            id="montant-gnf"
+            name="montant_gnf"
+            min="1000"
+            step="1000"
+            value="150000"
+            required
+          />
         </div>
 
-        <label>Choisissez votre mode de paiement</label>
-        <div class="payment-methods-grid">
-          <button type="button" class="payment-method-card active" data-method="orange_money">
-            Orange Money Guinée
-          </button>
-          <button type="button" class="payment-method-card" data-method="mtn_momo">
-            MTN Mobile Money (MoMo)
-          </button>
-          <button type="button" class="payment-method-card" data-method="carte_bancaire">
-            Carte Bancaire (Visa / Mastercard)
-          </button>
-          <button type="button" class="payment-method-card" data-method="especes">
-            Espèces à l'atelier
-          </button>
+        <div class="form-group">
+          <label for="mode-paiement">Mode de paiement</label>
+          <select id="mode-paiement" name="mode_paiement">
+            <option value="orange_money" selected>Orange Money Guinée</option>
+            <option value="mtn_momo">MTN MoMo Guinée</option>
+            <option value="especes">Espèces (sur place)</option>
+            <option value="carte_bancaire">Carte bancaire</option>
+          </select>
         </div>
 
-        <!-- Options spécifiques Orange Money -->
-        <div id="orangeMoneyOptionsPanel" class="om-subpanel">
-          <strong style="display:block;margin-bottom:8px;">Confirmation Orange Money :</strong>
+        <div class="form-group">
+          <label for="telephone-paiement">Numéro de téléphone (+224)</label>
+          <input
+            type="tel"
+            id="telephone-paiement"
+            name="telephone"
+            placeholder="+2246XXXXXXXX"
+          />
+        </div>
 
-          <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;">
-            <input type="radio" name="omValidationMode" value="redirect" checked style="width:auto;" />
-            Redirection directe vers mon compte Orange Money pour confirmer
-          </label>
-
-          <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;margin-top:6px;">
-            <input type="radio" name="omValidationMode" value="promo_code" style="width:auto;" />
-            J'ai déjà un code promo / code de paiement généré par Orange Money
-          </label>
-
-          <div id="omRedirectInfo" class="security-notice" style="margin-top:10px;">
-            En validant, vous serez redirigé vers votre portail Orange Money pour autoriser le débit en toute sécurité.
+        <div id="om-options" class="om-box visible">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="om-validation-mode">Validation Orange Money</label>
+            <select id="om-validation-mode" name="om_validation_mode">
+              <option value="direct" selected>Confirmation directe sur MécaConnect</option>
+              <option value="promo_code">Code promo / code de confirmation Orange Money</option>
+            </select>
           </div>
 
-          <div id="omPromoCodeGroup" class="form-group hidden" style="margin-top:10px;margin-bottom:0;">
-            <label for="omPromoCode">Code promo / Code de confirmation Orange Money</label>
+          <div id="om-promo-container" class="promo-field">
+            <label for="om-promo-code">Code promo / code de confirmation</label>
             <input
               type="text"
-              id="omPromoCode"
-              placeholder="Saisissez le code reçu depuis votre compte Orange Money"
+              id="om-promo-code"
+              name="om_promo_code"
+              placeholder="Ex. : OM-GN-2026"
             />
           </div>
         </div>
 
-        <div class="form-group">
-          <label for="payPhone">Numéro de téléphone Mobile Money (+224)</label>
-          <input type="tel" id="payPhone" placeholder="+224620000000" />
-        </div>
-
-        <button type="submit" class="btn btn-primary" style="width:100%;">
-          Confirmer le paiement
-        </button>
-        <p id="paymentStatus" class="hidden" style="margin-top:12px;font-weight:600;"></p>
+        <button type="submit" id="submit-payment-btn">Confirmer le paiement</button>
       </form>
-    </section>
 
-    <section class="card" style="max-width:620px;margin:0 auto;">
-      <h2>Historique de mes paiements</h2>
-      <div id="paymentsHistoryList">
-        <p>Chargement de l'historique...</p>
-      </div>
-    </section>
-  </main>
+      <div id="payment-feedback" class="alert"></div>
+    </div>
+  </div>
 
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

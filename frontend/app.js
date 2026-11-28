@@ -1,108 +1,19 @@
-(() => {
-  const API_BASE =
-    window.MECACONNECT_API_BASE ||
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-      ? "http://localhost:5000/api"
-      : "https://mecaconnect-api.onrender.com/api");
+(function () {
+  const DEFAULT_API_BASE = "https://mecaconnect-api.onrender.com/api";
 
-  const STORAGE_USER_KEY = "mecaconnect_user";
-  const STORAGE_TOKEN_KEY = "mecaconnect_token";
-
-  const PROTECTED_PAGES = new Set([
-    "chauffeur.html",
-    "mecanicien.html",
-    "demande.html",
-    "paiement.html",
-    "notifications.html",
-    "profil.html",
-    "admin.html"
-  ]);
-
-  function getCurrentPage() {
-    const raw = window.location.pathname.split("/").pop() || "index.html";
-    return raw.toLowerCase();
-  }
-
-  function getStoredUser() {
-    try {
-      const raw = localStorage.getItem(STORAGE_USER_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (_) {
-      return null;
+  function getApiBase() {
+    if (window.MECACONNECT_API_BASE) {
+      return String(window.MECACONNECT_API_BASE).replace(/\/+$/, "");
     }
-  }
-
-  function getStoredToken() {
-    const user = getStoredUser();
-    return localStorage.getItem(STORAGE_TOKEN_KEY) || (user && user.token) || "";
-  }
-
-  function isAuthenticated() {
-    const user = getStoredUser();
-    const token = getStoredToken();
-    return Boolean(user && (user.id || user.email || user.telephone || token));
-  }
-
-  function saveSession(user, token) {
-    if (user) {
-      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "http://127.0.0.1:5000/api";
     }
-    if (token) {
-      localStorage.setItem(STORAGE_TOKEN_KEY, token);
-    } else if (user && user.token) {
-      localStorage.setItem(STORAGE_TOKEN_KEY, user.token);
-    }
+    return DEFAULT_API_BASE;
   }
 
-  function clearSession() {
-    localStorage.removeItem(STORAGE_USER_KEY);
-    localStorage.removeItem(STORAGE_TOKEN_KEY);
-  }
-
-  function getDefaultHomeForRole(role) {
-    if (role === "admin") return "admin.html";
-    if (role === "mecanicien") return "mecanicien.html";
-    if (role === "chauffeur") return "chauffeur.html";
-    return "profil.html";
-  }
-
-  function enforceRouteAccess() {
-    const page = getCurrentPage();
-    const loggedIn = isAuthenticated();
-    const user = getStoredUser();
-
-    if (PROTECTED_PAGES.has(page) && !loggedIn) {
-      window.location.replace(`connexion.html?next=${encodeURIComponent(page)}`);
-      return false;
-    }
-
-    if (loggedIn && user) {
-      const role = (user.role || "").toLowerCase();
-      if (role === "chauffeur" && (page === "mecanicien.html" || page === "admin.html")) {
-        window.location.replace("chauffeur.html");
-        return false;
-      }
-      if (role === "mecanicien" && (page === "chauffeur.html" || page === "demande.html" || page === "admin.html")) {
-        window.location.replace("mecanicien.html");
-        return false;
-      }
-      if (page === "admin.html" && role !== "admin") {
-        window.location.replace(getDefaultHomeForRole(role));
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  if (!enforceRouteAccess()) {
-    return;
-  }
-
-  function normalizeGuineaPhone(phone) {
-    const digits = String(phone || "").replace(/\D/g, "");
+  function normalizeGuineaPhone(raw) {
+    const digits = String(raw || "").replace(/\D+/g, "");
     if (!digits) return "";
     if (digits.startsWith("224") && digits.length === 12) {
       return `+${digits}`;
@@ -110,757 +21,552 @@
     if (digits.length === 9 && digits.startsWith("6")) {
       return `+224${digits}`;
     }
-    return String(phone || "").trim();
+    return String(raw || "").trim();
   }
 
-  function isValidGuineaPhone(phone) {
-    return /^\+2246\d{8}$/.test(normalizeGuineaPhone(phone));
+  function isValidGuineaPhone(raw) {
+    const norm = normalizeGuineaPhone(raw);
+    return /^\+2246\d{8}$/.test(norm);
   }
 
-  function formatGnf(value) {
-    const amount = Number(value || 0);
-    if (Number.isNaN(amount)) return "0 GNF";
-    return `${Math.round(amount).toLocaleString("fr-FR")} GNF`;
+  function isValidEmailAddress(val) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || "").trim());
   }
 
-  function escapeHtml(text) {
-    return String(text ?? "")
+  function saveAuthSession(token, user) {
+    if (token) {
+      localStorage.setItem("mecaconnect_token", token);
+      localStorage.setItem("token", token);
+    }
+    if (user) {
+      localStorage.setItem("mecaconnect_user", JSON.stringify(user));
+      localStorage.setItem("user", JSON.stringify(user));
+    }
+  }
+
+  function clearAuthSession() {
+    localStorage.removeItem("mecaconnect_token");
+    localStorage.removeItem("token");
+    localStorage.removeItem("mecaconnect_user");
+    localStorage.removeItem("user");
+    sessionStorage.removeItem("mecaconnect_token");
+  }
+
+  function getAuthToken() {
+    return (
+      localStorage.getItem("mecaconnect_token") ||
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("mecaconnect_token") ||
+      ""
+    ).trim();
+  }
+
+  function getSavedUser() {
+    const raw =
+      localStorage.getItem("mecaconnect_user") ||
+      localStorage.getItem("user") ||
+      "";
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function formatGnf(amount) {
+    const num = Number(amount || 0);
+    return `${num.toLocaleString("fr-FR")} GNF`;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
+      .replace(/"/g, "&quot;");
   }
 
-  async function apiRequest(endpoint, options = {}) {
-    const token = getStoredToken();
+  async function apiRequest(path, options = {}) {
+    const token = getAuthToken();
     const headers = {
       "Content-Type": "application/json",
-      ...(options.headers || {})
+      ...(options.headers || {}),
     };
-    if (token) {
+    if (token && !headers.Authorization) {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const res = await fetch(`${getApiBase()}${path}`, {
       ...options,
-      headers
+      headers,
     });
-
-    const contentType = response.headers.get("content-type") || "";
-    const data = contentType.includes("application/json")
-      ? await response.json()
-      : { message: await response.text() };
-
-    if (!response.ok) {
-      throw new Error(data.error || data.message || `Erreur serveur (${response.status})`);
-    }
-    return data;
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
   }
 
-  function setStatusMessage(target, text, type = "info") {
-    const el = typeof target === "string" ? document.getElementById(target) : target;
-    if (!el) return;
-    el.textContent = text || "";
-    el.classList.remove("hidden");
-    if (!text) {
-      el.classList.add("hidden");
-      return;
-    }
-    el.style.display = "block";
-    el.style.color = type === "success" ? "#15803d" : type === "error" ? "#dc2626" : "#1d4ed8";
-  }
-
-  function removeTechnicalWidgets() {
-    ["btnTestApi", "apiStatusBadge", "quickEstimateSection"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.remove();
-    });
-  }
-
-  function initMobileHamburgerMenu() {
-    const toggleBtn = document.getElementById("mobileMenuToggle");
-    const mainNav = document.getElementById("mainNav");
-    if (!toggleBtn || !mainNav) return;
-
-    toggleBtn.addEventListener("click", () => {
-      const isOpen = mainNav.classList.toggle("open");
-      toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
-    });
-
-    mainNav.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => {
-        mainNav.classList.remove("open");
-        toggleBtn.setAttribute("aria-expanded", "false");
-      });
-    });
-  }
-
-  function updateNavigationAndAccess() {
-    const user = getStoredUser();
-    const loggedIn = isAuthenticated();
-    const role = (user?.role || "").toLowerCase();
-
-    const greetingEl = document.getElementById("userGreeting");
-    if (greetingEl) {
-      if (loggedIn && user) {
-        const displayName = user.nom || user.telephone || user.email || "Membre";
-        greetingEl.innerHTML = `Bonjour, <strong>${escapeHtml(displayName)}</strong>`;
-      } else {
-        greetingEl.innerHTML = `Bonjour, <strong>Invité</strong>`;
-      }
-    }
-
-    document.querySelectorAll("[data-guest-only]").forEach((el) => {
-      el.style.display = loggedIn ? "none" : "";
-    });
-    document.querySelectorAll("[data-auth-only]").forEach((el) => {
-      el.style.display = loggedIn ? "" : "none";
-    });
-
-    document.querySelectorAll("[data-role-only]").forEach((el) => {
-      const allowedRoles = (el.getAttribute("data-role-only") || "")
-        .split(",")
-        .map((r) => r.trim().toLowerCase())
-        .filter(Boolean);
-
-      if (!loggedIn) {
-        el.style.display = "";
-      } else if (allowedRoles.includes(role)) {
-        el.style.display = "";
-      } else {
-        el.style.display = "none";
-      }
-    });
-
-    document.querySelectorAll("a[href]").forEach((link) => {
-      const rawHref = link.getAttribute("href") || "";
-      const targetPage = rawHref.split("?")[0].toLowerCase();
-      if (!PROTECTED_PAGES.has(targetPage)) return;
-
-      if (!loggedIn && !link.dataset.guestRedirectBound) {
-        link.dataset.guestRedirectBound = "1";
-        link.addEventListener("click", (e) => {
-          e.preventDefault();
-          window.location.href = `connexion.html?next=${encodeURIComponent(targetPage)}`;
-        });
-      }
-    });
-
-    document.querySelectorAll("#logoutBtn, [data-auth-logout]").forEach((btn) => {
-      if (btn.dataset.logoutBound) return;
-      btn.dataset.logoutBound = "1";
-      btn.addEventListener("click", () => {
-        clearSession();
-        window.location.href = "connexion.html";
-      });
-    });
-  }
-
-  function initLoginPage() {
-    const form = document.getElementById("loginForm");
-    if (!form) return;
-
-    const statusBox = document.getElementById("loginStatus");
-    const params = new URLSearchParams(window.location.search);
-    const nextTarget = params.get("next");
-
-    const noticeEl = document.getElementById("loginRedirectNotice");
-    if (noticeEl && nextTarget) {
-      noticeEl.textContent = "Connectez-vous pour accéder à cet espace, ou créez un compte gratuitement ci-dessous.";
-      noticeEl.classList.remove("hidden");
-    }
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const rawIdentifier = (document.getElementById("loginIdentifier")?.value || "").trim();
-      const password = document.getElementById("loginPassword")?.value || "";
-
-      if (!rawIdentifier || !password) {
-        setStatusMessage(statusBox, "Veuillez saisir votre numéro de téléphone (+224) ou e-mail ainsi que votre mot de passe.", "error");
-        return;
-      }
-
-      const isEmail = rawIdentifier.includes("@");
-      const identifier = isEmail ? rawIdentifier.toLowerCase() : normalizeGuineaPhone(rawIdentifier);
-
-      if (!isEmail && !isValidGuineaPhone(identifier)) {
-        setStatusMessage(statusBox, "Format téléphone invalide. Utilisez +2246XXXXXXXX ou une adresse e-mail.", "error");
-        return;
-      }
-
-      setStatusMessage(statusBox, "Connexion en cours...", "info");
-
-      try {
-        const res = await apiRequest("/auth/login", {
-          method: "POST",
-          body: JSON.stringify({
-            identifier,
-            email: isEmail ? identifier : undefined,
-            telephone: !isEmail ? identifier : undefined,
-            password
-          })
-        });
-
-        const user = res.user || res.utilisateur || res;
-        saveSession(user, res.token || user.token || "");
-        setStatusMessage(statusBox, "Connexion réussie. Redirection...", "success");
-
-        const role = (user.role || "chauffeur").toLowerCase();
-        if (nextTarget && PROTECTED_PAGES.has(nextTarget.toLowerCase())) {
-          window.location.href = nextTarget;
-        } else {
-          window.location.href = getDefaultHomeForRole(role);
-        }
-      } catch (err) {
-        setStatusMessage(statusBox, `Erreur de connexion : ${err.message}`, "error");
-      }
-    });
-  }
-
+  /* =========================================================================
+     1. INSCRIPTION + OTP PAR E-MAIL
+     ========================================================================= */
   function initRegisterPage() {
-    const form = document.getElementById("registerForm");
+    const form =
+      document.getElementById("register-form") ||
+      document.getElementById("inscription-form");
     if (!form) return;
 
-    const state = {
-      channel: "sms",
-      verified: false,
-      expiresAt: null,
-      timerId: null
-    };
+    const nomInput =
+      document.getElementById("nom") ||
+      document.getElementById("register-nom") ||
+      document.getElementById("full-name");
+    const phoneInput =
+      document.getElementById("telephone") ||
+      document.getElementById("register-telephone") ||
+      document.getElementById("phone");
+    const emailInput =
+      document.getElementById("email") ||
+      document.getElementById("register-email");
+    const roleSelect =
+      document.getElementById("role") ||
+      document.getElementById("register-role");
+    const villeInput =
+      document.getElementById("ville") ||
+      document.getElementById("register-ville");
+    const passwordInput =
+      document.getElementById("password") ||
+      document.getElementById("register-password");
+    const otpCodeInput =
+      document.getElementById("otp-code") ||
+      document.getElementById("code-otp") ||
+      document.getElementById("verification-code");
 
-    const statusBox = document.getElementById("registerStatus");
-    const countdownEl = document.getElementById("otpCountdown");
-    const tabPhoneBtn = document.getElementById("tabPhoneChannel");
-    const tabEmailBtn = document.getElementById("tabEmailChannel");
-    const phoneBlock = document.getElementById("phoneRegisterBlock");
-    const emailBlock = document.getElementById("emailRegisterBlock");
+    const sendOtpBtn =
+      document.getElementById("send-otp-btn") ||
+      document.getElementById("btn-send-otp");
+    const verifyOtpBtn =
+      document.getElementById("verify-otp-btn") ||
+      document.getElementById("btn-verify-otp");
+    const submitBtn =
+      document.getElementById("register-submit-btn") ||
+      form.querySelector('button[type="submit"]');
 
-    const phoneInput = document.getElementById("regPhone");
-    const emailInput = document.getElementById("regEmail");
-    const otpInput = document.getElementById("otpCodeInput");
-    const sendOtpBtn = document.getElementById("sendOtpBtn");
-    const verifyOtpBtn = document.getElementById("verifyOtpBtn");
+    const statusBox =
+      document.getElementById("otp-status") ||
+      document.getElementById("register-feedback") ||
+      document.getElementById("auth-feedback");
 
-    function resetOtpTimer() {
-      if (state.timerId) {
-        clearInterval(state.timerId);
-        state.timerId = null;
-      }
-      state.expiresAt = null;
-      state.verified = false;
-      if (countdownEl) {
-        countdownEl.textContent = "";
+    function setRegisterMessage(type, text) {
+      if (statusBox) {
+        statusBox.textContent = text;
+        statusBox.className = `alert visible ${type}`;
+        statusBox.style.display = "block";
+      } else {
+        alert(text);
       }
     }
 
-    function switchChannel(newChannel) {
-      state.channel = newChannel;
-      resetOtpTimer();
-      if (otpInput) otpInput.value = "";
-      if (tabPhoneBtn && tabEmailBtn && phoneBlock && emailBlock) {
-        if (newChannel === "sms") {
-          tabPhoneBtn.classList.add("active");
-          tabEmailBtn.classList.remove("active");
-          phoneBlock.classList.remove("hidden");
-          emailBlock.classList.add("hidden");
-        } else {
-          tabEmailBtn.classList.add("active");
-          tabPhoneBtn.classList.remove("active");
-          emailBlock.classList.remove("hidden");
-          phoneBlock.classList.add("hidden");
-        }
-      }
-    }
-
-    if (tabPhoneBtn) tabPhoneBtn.addEventListener("click", () => switchChannel("sms"));
-    if (tabEmailBtn) tabEmailBtn.addEventListener("click", () => switchChannel("email"));
-
-    function startCountdown(expiresAtIso) {
-      if (state.timerId) clearInterval(state.timerId);
-      state.expiresAt = expiresAtIso
-        ? new Date(expiresAtIso).getTime()
-        : Date.now() + 15 * 60 * 1000;
-
-      const updateTick = () => {
-        const remaining = state.expiresAt - Date.now();
-        if (remaining <= 0) {
-          clearInterval(state.timerId);
-          state.timerId = null;
-          state.verified = false;
-          if (countdownEl) {
-            countdownEl.textContent = "Ce code à 6 chiffres a expiré (validité : 15 min). Renvoyez un nouveau code.";
-            countdownEl.style.color = "#dc2626";
-          }
-          return;
-        }
-        const totalSec = Math.floor(remaining / 1000);
-        const min = String(Math.floor(totalSec / 60)).padStart(2, "0");
-        const sec = String(totalSec % 60).padStart(2, "0");
-        if (countdownEl) {
-          countdownEl.textContent = `Code à 6 chiffres valable ${min}:${sec} (expire dans 15 min). Ne partagez ce code à personne.`;
-          countdownEl.style.color = "#1d4ed8";
-        }
-      };
-
-      updateTick();
-      state.timerId = setInterval(updateTick, 1000);
+    function getTargetEmail() {
+      return emailInput ? emailInput.value.trim().toLowerCase() : "";
     }
 
     if (sendOtpBtn) {
       sendOtpBtn.addEventListener("click", async () => {
-        let target = "";
-        if (state.channel === "sms") {
-          target = normalizeGuineaPhone(phoneInput?.value || "");
-          if (phoneInput) phoneInput.value = target;
-          if (!isValidGuineaPhone(target)) {
-            setStatusMessage(statusBox, "Numéro guinéen invalide. Utilisez le format +2246XXXXXXXX.", "error");
-            return;
-          }
-        } else {
-          target = (emailInput?.value || "").trim().toLowerCase();
-          if (!target || !target.includes("@")) {
-            setStatusMessage(statusBox, "Veuillez saisir une adresse e-mail valide.", "error");
-            return;
-          }
+        const target = getTargetEmail();
+        if (!isValidEmailAddress(target)) {
+          setRegisterMessage("error", "Veuillez saisir une adresse e-mail valide.");
+          return;
         }
 
+        sendOtpBtn.disabled = true;
+        const originalLabel = sendOtpBtn.textContent;
+        sendOtpBtn.textContent = "Envoi par e-mail...";
+
         try {
-          state.verified = false;
-          setStatusMessage(
-            statusBox,
-            state.channel === "sms"
-              ? `Envoi du SMS avec le code à 6 chiffres vers ${target}...`
-              : `Envoi du code à 6 chiffres par e-mail à ${target}...`,
-            "info"
-          );
-
-          const res = await apiRequest("/auth/send-otp", {
+          const { ok, data } = await apiRequest("/auth/send-otp", {
             method: "POST",
-            body: JSON.stringify({
-              channel: state.channel,
-              target,
-              code_length: 6,
-              expires_in_minutes: 15
-            })
+            body: JSON.stringify({ channel: "email", target }),
           });
-
-          startCountdown(res.expires_at);
-          setStatusMessage(
-            statusBox,
-            res.message ||
-              (state.channel === "sms"
-                ? `Code à 6 chiffres envoyé par SMS au ${target}. Ce code expire dans 15 minutes. Ne partagez ce code à personne.`
-                : `Code à 6 chiffres envoyé par e-mail à ${target}. Ce code expire dans 15 minutes. Ne partagez ce code à personne.`),
-            "success"
+          if (!ok) {
+            setRegisterMessage(
+              "error",
+              data.error || "Impossible d'envoyer le code par e-mail."
+            );
+            return;
+          }
+          const extraDev = data.dev_code ? ` (Code dev : ${data.dev_code})` : "";
+          setRegisterMessage(
+            "success",
+            `${data.message || `Code envoyé à ${target}.`}${extraDev}`
           );
         } catch (err) {
-          setStatusMessage(statusBox, err.message, "error");
+          setRegisterMessage(
+            "error",
+            `Erreur réseau lors de l'envoi par e-mail : ${err && err.message ? err.message : err}`
+          );
+        } finally {
+          sendOtpBtn.disabled = false;
+          sendOtpBtn.textContent = originalLabel;
         }
       });
     }
 
     if (verifyOtpBtn) {
       verifyOtpBtn.addEventListener("click", async () => {
-        const target =
-          state.channel === "sms"
-            ? normalizeGuineaPhone(phoneInput?.value || "")
-            : (emailInput?.value || "").trim().toLowerCase();
-        const code = (otpInput?.value || "").replace(/\D/g, "").trim();
-        if (otpInput) otpInput.value = code;
+        const target = getTargetEmail();
+        const code = otpCodeInput ? otpCodeInput.value.trim() : "";
+        if (!isValidEmailAddress(target)) {
+          setRegisterMessage("error", "Veuillez saisir une adresse e-mail valide.");
+          return;
+        }
+        if (!code || code.length !== 6) {
+          setRegisterMessage(
+            "error",
+            "Saisissez le code de vérification à 6 chiffres."
+          );
+          return;
+        }
 
-        if (!/^\d{6}$/.test(code)) {
-          setStatusMessage(statusBox, "Veuillez saisir le code exact à 6 chiffres reçu par SMS ou e-mail.", "error");
-          return;
-        }
-        if (state.expiresAt && Date.now() > state.expiresAt) {
-          state.verified = false;
-          setStatusMessage(statusBox, "Ce code a expiré après 15 minutes. Veuillez en demander un nouveau.", "error");
-          return;
-        }
+        verifyOtpBtn.disabled = true;
+        const originalLabel = verifyOtpBtn.textContent;
+        verifyOtpBtn.textContent = "Vérification...";
 
         try {
-          await apiRequest("/auth/verify-otp", {
+          const { ok, data } = await apiRequest("/auth/verify-otp", {
             method: "POST",
-            body: JSON.stringify({
-              channel: state.channel,
-              target,
-              code
-            })
+            body: JSON.stringify({ channel: "email", target, code }),
           });
-          state.verified = true;
-          if (state.timerId) {
-            clearInterval(state.timerId);
-            state.timerId = null;
+          if (!ok) {
+            setRegisterMessage("error", data.error || "Code OTP invalide.");
+            return;
           }
-          if (countdownEl) {
-            countdownEl.textContent = "Code vérifié avec succès.";
-            countdownEl.style.color = "#15803d";
-          }
-          setStatusMessage(statusBox, "Vérification réussie ! Vous pouvez finaliser la création du compte.", "success");
+          setRegisterMessage(
+            "success",
+            data.message || "E-mail vérifié avec succès."
+          );
         } catch (err) {
-          state.verified = false;
-          setStatusMessage(statusBox, err.message, "error");
+          setRegisterMessage(
+            "error",
+            `Erreur réseau lors de la vérification : ${err && err.message ? err.message : err}`
+          );
+        } finally {
+          verifyOtpBtn.disabled = false;
+          verifyOtpBtn.textContent = originalLabel;
         }
       });
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const nom = (document.getElementById("regNom")?.value || "").trim();
-      const role = document.getElementById("regRole")?.value || "chauffeur";
-      const ville = (document.getElementById("regVille")?.value || "Conakry").trim();
-      const password = document.getElementById("regPassword")?.value || "";
-      const telephone = state.channel === "sms" ? normalizeGuineaPhone(phoneInput?.value || "") : "";
-      const email = state.channel === "email" ? (emailInput?.value || "").trim().toLowerCase() : "";
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
 
-      if (!nom || !password) {
-        setStatusMessage(statusBox, "Veuillez renseigner votre nom complet et un mot de passe.", "error");
-        return;
-      }
-      if (state.channel === "sms" && !isValidGuineaPhone(telephone)) {
-        setStatusMessage(statusBox, "Veuillez saisir un numéro de téléphone guinéen valide (+2246XXXXXXXX).", "error");
-        return;
-      }
-      if (state.channel === "email" && (!email || !email.includes("@"))) {
-        setStatusMessage(statusBox, "Veuillez saisir une adresse e-mail valide.", "error");
-        return;
-      }
-      if (!state.verified) {
-        setStatusMessage(
-          statusBox,
-          "Veuillez d'abord vérifier le code à 6 chiffres reçu sur votre téléphone ou e-mail avant de créer votre compte.",
-          "error"
-        );
-        return;
+      const nom = nomInput ? nomInput.value.trim() : "";
+      const telephone = phoneInput ? normalizeGuineaPhone(phoneInput.value) : "";
+      const email = getTargetEmail();
+      const role = roleSelect ? roleSelect.value.trim().toLowerCase() : "chauffeur";
+      const ville = villeInput ? villeInput.value.trim() : "Conakry";
+      const password = passwordInput ? passwordInput.value : "";
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
       }
 
       try {
-        setStatusMessage(statusBox, "Création de votre compte en cours...", "info");
-        const res = await apiRequest("/auth/register", {
+        const { ok, data } = await apiRequest("/auth/register", {
           method: "POST",
           body: JSON.stringify({
             nom,
-            telephone: telephone || undefined,
-            email: email || undefined,
+            telephone,
+            email,
             role,
             ville,
             password,
-            verification_channel: state.channel,
-            verified: true
-          })
+            verification_channel: "email",
+          }),
         });
 
-        const user = res.user || res.utilisateur || res;
-        saveSession(user, res.token || user.token || "");
-        setStatusMessage(statusBox, "Compte créé avec succès ! Redirection...", "success");
-        window.location.href = getDefaultHomeForRole((user.role || role).toLowerCase());
+        if (!ok) {
+          setRegisterMessage(
+            "error",
+            data.error || "Erreur lors de la création du compte."
+          );
+          return;
+        }
+
+        saveAuthSession(data.token, data.user);
+        setRegisterMessage("success", data.message || "Compte créé avec succès.");
       } catch (err) {
-        setStatusMessage(statusBox, `Échec de l'inscription : ${err.message}`, "error");
+        setRegisterMessage(
+          "error",
+          `Erreur réseau lors de l'inscription : ${err && err.message ? err.message : err}`
+        );
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
       }
     });
   }
 
-  function initPaymentPage() {
-    if (getCurrentPage() !== "paiement.html") return;
-    const form = document.getElementById("paymentForm");
+  /* =========================================================================
+     2. CONNEXION
+     ========================================================================= */
+  function initLoginPage() {
+    const form =
+      document.getElementById("login-form") ||
+      document.getElementById("connexion-form");
     if (!form) return;
 
-    const statusBox = document.getElementById("paymentStatus");
-    const historyContainer = document.getElementById("paymentsHistoryList");
-    const omSubpanel = document.getElementById("orangeMoneyOptionsPanel");
-    const omPromoInputGroup = document.getElementById("omPromoCodeGroup");
-    const omRedirectInfo = document.getElementById("omRedirectInfo");
-    const user = getStoredUser();
+    const identifierInput =
+      document.getElementById("login-identifier") ||
+      document.getElementById("identifier") ||
+      document.getElementById("login-email") ||
+      document.getElementById("login-telephone");
+    const passwordInput =
+      document.getElementById("login-password") ||
+      document.getElementById("password");
+    const feedbackEl =
+      document.getElementById("login-feedback") ||
+      document.getElementById("auth-feedback");
 
-    let selectedMethod = "orange_money";
-    let selectedOmMode = "redirect";
-
-    function updatePaymentModeUI() {
-      document.querySelectorAll(".payment-method-card").forEach((card) => {
-        card.classList.toggle("active", card.dataset.method === selectedMethod);
-      });
-
-      if (omSubpanel) {
-        omSubpanel.classList.toggle("hidden", selectedMethod !== "orange_money");
-      }
-
-      if (omPromoInputGroup && omRedirectInfo) {
-        if (selectedOmMode === "promo_code") {
-          omPromoInputGroup.classList.remove("hidden");
-          omRedirectInfo.classList.add("hidden");
-        } else {
-          omPromoInputGroup.classList.add("hidden");
-          omRedirectInfo.classList.remove("hidden");
-        }
+    function showLoginMessage(type, text) {
+      if (feedbackEl) {
+        feedbackEl.textContent = text;
+        feedbackEl.className = `alert visible ${type}`;
+        feedbackEl.style.display = "block";
+      } else {
+        alert(text);
       }
     }
 
-    document.querySelectorAll(".payment-method-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        selectedMethod = card.dataset.method || "orange_money";
-        updatePaymentModeUI();
-      });
-    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const identifier = identifierInput ? identifierInput.value.trim() : "";
+      const password = passwordInput ? passwordInput.value : "";
 
-    document.querySelectorAll("input[name='omValidationMode']").forEach((radio) => {
-      radio.addEventListener("change", () => {
-        selectedOmMode = radio.value;
-        updatePaymentModeUI();
-      });
-    });
-
-    const amountInput = document.getElementById("amountGnf");
-    const formattedSpan = document.getElementById("formattedAmount");
-    if (amountInput && formattedSpan) {
-      const refreshAmount = () => {
-        formattedSpan.textContent = `Montant à régler : ${formatGnf(amountInput.value)}`;
-      };
-      amountInput.addEventListener("input", refreshAmount);
-      refreshAmount();
-    }
-
-    async function loadPayments() {
-      if (!historyContainer) return;
       try {
-        const data = await apiRequest("/payments");
-        const payments = Array.isArray(data) ? data : data.payments || [];
-        if (!payments.length) {
-          historyContainer.innerHTML = "<p>Aucune transaction GNF enregistrée.</p>";
+        const { ok, data } = await apiRequest("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ identifier, password }),
+        });
+        if (!ok) {
+          showLoginMessage("error", data.error || "Connexion impossible.");
           return;
         }
-        historyContainer.innerHTML = payments
-          .map(
-            (p) => `
-            <div class="card" style="margin-bottom:10px;">
-              <strong>${formatGnf(p.montant_gnf)}</strong> — ${escapeHtml(p.operateur || p.mode_paiement || "Orange Money")}
-              <div>Statut : <strong>${escapeHtml(p.statut || "confirme")}</strong></div>
-            </div>`
-          )
-          .join("");
+        saveAuthSession(data.token, data.user);
+        showLoginMessage("success", data.message || "Connexion réussie.");
       } catch (err) {
-        historyContainer.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
+        showLoginMessage(
+          "error",
+          `Erreur réseau lors de la connexion : ${err && err.message ? err.message : err}`
+        );
+      }
+    });
+  }
+
+  /* =========================================================================
+     3. PAIEMENT GNF (paiement.html) — CONFIRMATION DIRECTE SANS REDIRECTION
+     ========================================================================= */
+  function initPaymentPage() {
+    const form = document.getElementById("payment-form");
+    if (!form) return;
+
+    const modeSelect = document.getElementById("mode-paiement");
+    const omBox = document.getElementById("om-options");
+    const omModeSelect = document.getElementById("om-validation-mode");
+    const promoContainer = document.getElementById("om-promo-container");
+    const promoInput = document.getElementById("om-promo-code");
+    const phoneInput = document.getElementById("telephone-paiement");
+    const amountInput = document.getElementById("montant-gnf");
+    const submitBtn = document.getElementById("submit-payment-btn");
+    const feedbackEl = document.getElementById("payment-feedback");
+
+    const savedUser = getSavedUser();
+    if (phoneInput && savedUser && savedUser.telephone && !phoneInput.value) {
+      phoneInput.value = savedUser.telephone;
+    }
+
+    function syncPaymentUi() {
+      const mode = modeSelect ? modeSelect.value : "orange_money";
+      const isOm = mode === "orange_money";
+      if (omBox) {
+        omBox.classList.toggle("visible", isOm);
+      }
+      const omMode = omModeSelect ? omModeSelect.value : "direct";
+      if (promoContainer) {
+        promoContainer.classList.toggle("visible", isOm && omMode === "promo_code");
       }
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const montantGnf = Number(amountInput?.value || 0);
-      const telephone = normalizeGuineaPhone(document.getElementById("payPhone")?.value || user?.telephone || "");
-      const omPromoCode = (document.getElementById("omPromoCode")?.value || "").trim();
+    if (modeSelect) {
+      modeSelect.addEventListener("change", syncPaymentUi);
+    }
+    if (omModeSelect) {
+      omModeSelect.addEventListener("change", syncPaymentUi);
+    }
+    syncPaymentUi();
 
-      if (montantGnf <= 0) {
-        setStatusMessage(statusBox, "Veuillez saisir un montant valide en GNF.", "error");
+    function showFeedback(type, message, paymentData, receiptNumber) {
+      if (!feedbackEl) return;
+      feedbackEl.className = `alert visible ${type}`;
+      feedbackEl.style.display = "block";
+
+      if (type === "error") {
+        feedbackEl.textContent = message;
         return;
       }
 
-      if (selectedMethod === "orange_money") {
-        if (!isValidGuineaPhone(telephone)) {
-          setStatusMessage(statusBox, "Saisissez votre numéro Orange Money Guinée (+2246XXXXXXXX).", "error");
-          return;
-        }
-        if (selectedOmMode === "promo_code" && !omPromoCode) {
-          setStatusMessage(
-            statusBox,
-            "Veuillez insérer le code promo / code de paiement généré par Orange Money pour confirmer.",
-            "error"
-          );
-          return;
-        }
+      const p = paymentData || {};
+      const ref = receiptNumber || p.receipt_number || p.id || "—";
+      feedbackEl.innerHTML = `
+        <div><strong>${escapeHtml(message || "Paiement confirmé.")}</strong></div>
+        <div class="receipt">
+          <div><strong>Référence :</strong> ${escapeHtml(ref)}</div>
+          <div><strong>Montant :</strong> ${escapeHtml(formatGnf(p.montant_gnf))}</div>
+          <div><strong>Mode :</strong> ${escapeHtml(p.mode_paiement || "orange_money")}</div>
+          <div><strong>Téléphone :</strong> ${escapeHtml(p.telephone || "—")}</div>
+          <div><strong>Statut :</strong> ${escapeHtml(p.statut || "confirme")}</div>
+        </div>
+      `;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const token = getAuthToken();
+      if (!token) {
+        showFeedback(
+          "error",
+          "Vous devez être connecté pour effectuer un paiement. Ouvrez la page de connexion ou d'inscription."
+        );
+        return;
+      }
+
+      const montantGnf = Number(amountInput ? amountInput.value : 0);
+      const modePaiement = modeSelect ? modeSelect.value : "orange_money";
+      const telephone = phoneInput ? normalizeGuineaPhone(phoneInput.value) : "";
+      const omValidationMode = omModeSelect ? omModeSelect.value : "direct";
+      const omPromoCode = promoInput ? promoInput.value.trim() : "";
+
+      const payload = {
+        montant_gnf: montantGnf,
+        mode_paiement: modePaiement,
+        telephone,
+        om_validation_mode: modePaiement === "orange_money" ? omValidationMode : null,
+        om_promo_code:
+          modePaiement === "orange_money" && omValidationMode === "promo_code"
+            ? omPromoCode
+            : null,
+      };
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Validation en cours...";
       }
 
       try {
-        setStatusMessage(statusBox, "Initialisation du paiement en GNF...", "info");
-        const res = await apiRequest("/payments", {
+        const { ok, status, data } = await apiRequest("/payments", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+
+        if (!ok) {
+          showFeedback(
+            "error",
+            data.error ||
+              `Erreur lors de l'enregistrement du paiement (code ${status}).`
+          );
+          return;
+        }
+
+        showFeedback("success", data.message, data.payment, data.receipt_number);
+      } catch (err) {
+        showFeedback(
+          "error",
+          `Impossible de contacter l'API MécaConnect : ${err && err.message ? err.message : err}`
+        );
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Confirmer le paiement";
+        }
+      }
+    });
+  }
+
+  /* =========================================================================
+     4. INTERVENTIONS (optionnel si présent sur la page)
+     ========================================================================= */
+  function initInterventionPage() {
+    const form = document.getElementById("intervention-form");
+    if (!form) return;
+
+    const feedbackEl = document.getElementById("intervention-feedback");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const token = getAuthToken();
+      if (!token) {
+        if (feedbackEl) {
+          feedbackEl.textContent =
+            "Veuillez vous connecter avant de demander une intervention.";
+          feedbackEl.className = "alert visible error";
+        }
+        return;
+      }
+
+      const typePanne = (
+        document.getElementById("type-panne")?.value || "Panne mécanique"
+      ).trim();
+      const localisation = (
+        document.getElementById("localisation")?.value || "Conakry"
+      ).trim();
+      const description = (
+        document.getElementById("description")?.value || ""
+      ).trim();
+      const montantGnf = Number(
+        document.getElementById("montant-intervention")?.value || 150000
+      );
+
+      try {
+        const { ok, data } = await apiRequest("/interventions", {
           method: "POST",
           body: JSON.stringify({
-            user_id: user?.id,
+            type_panne: typePanne,
+            localisation,
+            description,
             montant_gnf: montantGnf,
-            mode_paiement: selectedMethod,
-            operateur: selectedMethod,
-            om_validation_mode: selectedMethod === "orange_money" ? selectedOmMode : undefined,
-            om_promo_code: selectedMethod === "orange_money" && selectedOmMode === "promo_code" ? omPromoCode : undefined,
-            telephone
-          })
+          }),
         });
-
-        if (selectedMethod === "orange_money" && selectedOmMode === "redirect") {
-          const paymentUrl =
-            res.payment_url ||
-            res.redirect_url ||
-            `https://webpayment.orange-money.com/gn?amount=${encodeURIComponent(montantGnf)}&msisdn=${encodeURIComponent(telephone)}`;
-
-          setStatusMessage(
-            statusBox,
-            `Redirection vers votre espace Orange Money pour confirmer le paiement de ${formatGnf(montantGnf)}...`,
-            "success"
-          );
-          setTimeout(() => {
-            window.location.href = paymentUrl;
-          }, 1200);
-          return;
+        if (feedbackEl) {
+          feedbackEl.textContent = ok
+            ? data.message || "Demande d'intervention enregistrée."
+            : data.error || "Erreur lors de la création de l'intervention.";
+          feedbackEl.className = `alert visible ${ok ? "success" : "error"}`;
         }
-
-        setStatusMessage(
-          statusBox,
-          `Paiement de ${formatGnf(montantGnf)} confirmé avec succès !`,
-          "success"
-        );
-        loadPayments();
       } catch (err) {
-        setStatusMessage(statusBox, err.message, "error");
+        if (feedbackEl) {
+          feedbackEl.textContent = `Erreur réseau : ${err && err.message ? err.message : err}`;
+          feedbackEl.className = "alert visible error";
+        }
       }
-    });
-
-    updatePaymentModeUI();
-    loadPayments();
-  }
-
-  function initProfilePage() {
-    if (getCurrentPage() !== "profil.html") return;
-    const user = getStoredUser();
-    if (!user) return;
-
-    const map = {
-      profileName: user.nom || "Membre",
-      profileEmail: user.email || "Non renseigné",
-      profilePhone: user.telephone || "Non renseigné",
-      profileRole: (user.role || "chauffeur").toUpperCase(),
-      profileCity: user.ville || "Conakry"
-    };
-    Object.entries(map).forEach(([id, val]) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
     });
   }
 
-  function initDriverPage() {
-    if (!["chauffeur.html", "demande.html"].includes(getCurrentPage())) return;
-    const form = document.getElementById("breakdownForm");
-    const listContainer = document.getElementById("driverRequestsList");
-    const user = getStoredUser();
-
-    async function loadRequests() {
-      if (!listContainer) return;
-      try {
-        const data = await apiRequest("/interventions");
-        const items = Array.isArray(data) ? data : data.interventions || [];
-        if (!items.length) {
-          listContainer.innerHTML = "<p>Aucune demande d'intervention enregistrée.</p>";
-          return;
-        }
-        listContainer.innerHTML = items
-          .map(
-            (item) => `
-            <div class="card" style="margin-bottom:12px;">
-              <strong>${escapeHtml(item.type_panne || "Dépannage")}</strong>
-              <p>Lieu : ${escapeHtml(item.localisation || "Conakry")} — Tarif : ${formatGnf(item.montant_gnf)}</p>
-              <p>Statut : <strong>${escapeHtml(item.statut || "en_attente")}</strong></p>
-            </div>`
-          )
-          .join("");
-      } catch (err) {
-        listContainer.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
-      }
-    }
-
-    if (form) {
-      const statusBox = document.getElementById("driverStatus");
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const typePanne = (document.getElementById("typePanne")?.value || "Panne mécanique").trim();
-        const localisation = (document.getElementById("localisation")?.value || "Conakry").trim();
-        const description = (document.getElementById("descriptionPanne")?.value || "").trim();
-        const montantGnf = Number(document.getElementById("amountGnf")?.value || 150000);
-
-        try {
-          setStatusMessage(statusBox, "Envoi de votre demande...", "info");
-          await apiRequest("/interventions", {
-            method: "POST",
-            body: JSON.stringify({
-              chauffeur_id: user?.id,
-              chauffeur_nom: user?.nom,
-              type_panne: typePanne,
-              localisation,
-              description,
-              montant_gnf: montantGnf
-            })
-          });
-          setStatusMessage(statusBox, "Demande envoyée aux mécaniciens proches.", "success");
-          form.reset();
-          loadRequests();
-        } catch (err) {
-          setStatusMessage(statusBox, err.message, "error");
-        }
-      });
-    }
-
-    loadRequests();
-  }
-
-  function initMechanicPage() {
-    if (getCurrentPage() !== "mecanicien.html") return;
-    const container = document.getElementById("mechanicMissionsList");
-    const user = getStoredUser();
-
-    async function loadMissions() {
-      if (!container) return;
-      try {
-        const data = await apiRequest("/interventions");
-        const items = Array.isArray(data) ? data : data.interventions || [];
-        if (!items.length) {
-          container.innerHTML = "<p>Aucune mission disponible pour le moment.</p>";
-          return;
-        }
-        container.innerHTML = items
-          .map(
-            (item) => `
-            <div class="card" style="margin-bottom:12px;">
-              <h4>${escapeHtml(item.type_panne || "Intervention")} — ${escapeHtml(item.localisation || "Guinée")}</h4>
-              <p>${escapeHtml(item.description || "")}</p>
-              <p>Montant : <strong>${formatGnf(item.montant_gnf)}</strong> | Statut : <strong>${escapeHtml(item.statut || "en_attente")}</strong></p>
-              <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-primary" data-mission-id="${item.id}" data-next-status="acceptee">Accepter</button>
-                <button type="button" class="btn btn-secondary" data-mission-id="${item.id}" data-next-status="terminee">Terminer</button>
-              </div>
-            </div>`
-          )
-          .join("");
-
-        container.querySelectorAll("button[data-mission-id]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            try {
-              await apiRequest(`/interventions/${btn.dataset.missionId}/status`, {
-                method: "PATCH",
-                body: JSON.stringify({
-                  statut: btn.dataset.nextStatus,
-                  mecanicien_id: user?.id,
-                  mecanicien_nom: user?.nom
-                })
-              });
-              loadMissions();
-            } catch (err) {
-              alert(err.message);
-            }
-          });
-        });
-      } catch (err) {
-        container.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
-      }
-    }
-
-    loadMissions();
-  }
+  window.MecaConnectApp = {
+    getApiBase,
+    normalizeGuineaPhone,
+    isValidGuineaPhone,
+    isValidEmailAddress,
+    saveAuthSession,
+    clearAuthSession,
+    getAuthToken,
+    getSavedUser,
+    formatGnf,
+    apiRequest,
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
-    removeTechnicalWidgets();
-    initMobileHamburgerMenu();
-    updateNavigationAndAccess();
-    initLoginPage();
     initRegisterPage();
+    initLoginPage();
     initPaymentPage();
-    initProfilePage();
-    initDriverPage();
-    initMechanicPage();
+    initInterventionPage();
   });
 })();

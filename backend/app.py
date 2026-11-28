@@ -1,11 +1,11 @@
-import base64
 import json
 import os
 import secrets
+import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from functools import wraps
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from flask import Flask, jsonify, request
@@ -155,129 +155,93 @@ def is_valid_guinea_phone(phone: str) -> bool:
     return len(norm) == 13 and norm.startswith("+2246") and norm[1:].isdigit()
 
 
-def send_sms_via_gateway(phone_number: str, message_text: str) -> tuple[bool, str]:
+def is_valid_email(email: str) -> bool:
+    val = (email or "").strip().lower()
+    if "@" not in val or val.startswith("@") or val.endswith("@"):
+        return False
+    domain = val.split("@", 1)[1]
+    return "." in domain and not domain.startswith(".") and not domain.endswith(".")
+
+
+def send_email_otp(to_email: str, code: str) -> tuple[bool, str]:
     """
-    Envoie un SMS réel vers un numéro de téléphone portable (+224...).
-    Supporte :
-      0) Africa's Talking (Sandbox & Production) : AT_USERNAME, AT_API_KEY (optionnel : AT_SENDER_ID)
-      1) Twilio : TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER (ou TWILIO_MESSAGING_SERVICE_SID)
-      2) Passerelle HTTP générique : SMS_API_URL, SMS_API_KEY, SMS_SENDER
+    Envoie le code OTP à 6 chiffres par e-mail via :
+      1) Resend API : RESEND_API_KEY + MAIL_FROM (ex: onboarding@resend.dev ou noreply@votredomaine.com)
+      2) SMTP : SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM
     """
-    at_username = os.environ.get("AT_USERNAME", "").strip()
-    at_api_key = os.environ.get("AT_API_KEY", "").strip()
-    at_sender_id = os.environ.get("AT_SENDER_ID", "").strip()
+    subject = "Code de vérification MécaConnect Guinée"
+    text_body = (
+        f"Bonjour,\n\n"
+        f"Votre code de vérification MécaConnect Guinée est : {code}\n"
+        f"Ce code expire dans 15 minutes. Ne partagez ce code à personne.\n\n"
+        f"— L'équipe MécaConnect Guinée"
+    )
+    html_body = (
+        f"<p>Bonjour,</p>"
+        f"<p>Votre code de vérification <strong>MécaConnect Guinée</strong> est :</p>"
+        f"<p style='font-size:24px;font-weight:bold;letter-spacing:4px;'>{code}</p>"
+        f"<p>Ce code expire dans <strong>15 minutes</strong>. Ne partagez ce code à personne.</p>"
+    )
 
-    if at_username and at_api_key:
-        url = (
-            "https://api.sandbox.africastalking.com/version1/messaging"
-            if at_username.lower() == "sandbox"
-            else "https://api.africastalking.com/version1/messaging"
-        )
-        payload = {
-            "username": at_username,
-            "to": phone_number,
-            "message": message_text,
-        }
-        if at_sender_id:
-            payload["from"] = at_sender_id
+    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    mail_from = os.environ.get("MAIL_FROM", "").strip()
 
-        data_encoded = urlencode(payload).encode("utf-8")
-        req = Request(
-            url,
-            data=data_encoded,
-            headers={
-                "Accept": "application/json",
-                "Content-Type": "application/x-www-form-urlencoded",
-                "apiKey": at_api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(req, timeout=15) as resp:
-                raw_body = resp.read().decode("utf-8", errors="replace")
-                if 200 <= resp.status < 300:
-                    try:
-                        parsed = json.loads(raw_body)
-                        recipients = (
-                            parsed.get("SMSMessageData", {})
-                            .get("Recipients", [])
-                        )
-                        if recipients:
-                            status_txt = str(recipients[0].get("status", ""))
-                            if status_txt.lower() not in ("success", "sent", "queued", ""):
-                                return False, f"Africa's Talking : {status_txt} ({raw_body})"
-                    except Exception:
-                        pass
-                    return True, "SMS envoyé via Africa's Talking."
-                return False, f"Échec Africa's Talking (code {resp.status}) : {raw_body}"
-        except Exception as exc:
-            return False, f"Erreur envoi SMS Africa's Talking : {exc}"
-
-    twilio_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
-    twilio_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
-    twilio_from = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
-    twilio_msg_sid = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "").strip()
-
-    if twilio_sid and twilio_token and (twilio_from or twilio_msg_sid):
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json"
-        payload = {"To": phone_number, "Body": message_text}
-        if twilio_msg_sid:
-            payload["MessagingServiceSid"] = twilio_msg_sid
-        else:
-            payload["From"] = twilio_from
-
-        data_encoded = urlencode(payload).encode("utf-8")
-        basic_auth = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode("utf-8")).decode("ascii")
-        req = Request(
-            url,
-            data=data_encoded,
-            headers={
-                "Authorization": f"Basic {basic_auth}",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(req, timeout=15) as resp:
-                if 200 <= resp.status < 300:
-                    return True, "SMS envoyé via Twilio."
-                return False, f"Échec Twilio (code {resp.status})."
-        except Exception as exc:
-            return False, f"Erreur envoi SMS Twilio : {exc}"
-
-    sms_api_url = os.environ.get("SMS_API_URL", "").strip()
-    sms_api_key = os.environ.get("SMS_API_KEY", "").strip()
-    sms_sender = os.environ.get("SMS_SENDER", "MecaConnect").strip()
-
-    if sms_api_url and sms_api_key:
-        body = json.dumps(
+    if resend_api_key and mail_from:
+        payload = json.dumps(
             {
-                "to": phone_number,
-                "sender": sms_sender,
-                "message": message_text,
+                "from": mail_from,
+                "to": [to_email],
+                "subject": subject,
+                "text": text_body,
+                "html": html_body,
             }
         ).encode("utf-8")
         req = Request(
-            sms_api_url,
-            data=body,
+            "https://api.resend.com/emails",
+            data=payload,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {sms_api_key}",
-                "x-api-key": sms_api_key,
+                "Authorization": f"Bearer {resend_api_key}",
             },
             method="POST",
         )
         try:
             with urlopen(req, timeout=15) as resp:
                 if 200 <= resp.status < 300:
-                    return True, "SMS envoyé via passerelle SMS."
-                return False, f"Échec passerelle SMS (code {resp.status})."
+                    return True, "E-mail envoyé via Resend."
+                return False, f"Échec Resend (code {resp.status})."
         except Exception as exc:
-            return False, f"Erreur passerelle SMS : {exc}"
+            return False, f"Erreur envoi e-mail Resend : {exc}"
+
+    smtp_host = os.environ.get("SMTP_HOST", "").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "587").strip() or "587")
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    sender_addr = mail_from or smtp_user
+
+    if smtp_host and sender_addr:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = sender_addr
+        msg["To"] = to_email
+        msg.set_content(text_body)
+        msg.add_alternative(html_body, subtype="html")
+        try:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                server.starttls()
+                if smtp_user and smtp_password:
+                    server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+            return True, "E-mail envoyé via SMTP."
+        except Exception as exc:
+            return False, f"Erreur envoi e-mail SMTP : {exc}"
+
+    if os.environ.get("EXPOSE_DEV_OTP", "false").lower() == "true":
+        return True, "Mode dev : code généré sans serveur e-mail externe."
 
     return False, (
-        "Aucune passerelle SMS n'est configurée sur le serveur "
-        "(définissez AT_USERNAME/AT_API_KEY ou TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER)."
+        "Aucun service d'envoi d'e-mail n'est configuré sur le serveur "
+        "(définissez RESEND_API_KEY + MAIL_FROM ou SMTP_HOST + SMTP_USER + SMTP_PASSWORD)."
     )
 
 
@@ -480,6 +444,7 @@ def health_check():
             "status": "ok",
             "service": "MécaConnect Guinée API",
             "storage": "postgres" if use_postgres() else "memory",
+            "otp_channel": "email",
             "currency": "GNF",
             "country_code": "+224",
             "timestamp": utc_now().isoformat(),
@@ -490,47 +455,27 @@ def health_check():
 @app.route("/api/auth/send-otp", methods=["POST"])
 def send_otp():
     data = request.get_json(silent=True) or {}
-    channel = (data.get("channel") or "sms").strip().lower()
-    raw_target = (data.get("target") or "").strip()
+    raw_target = (data.get("target") or data.get("email") or "").strip().lower()
 
-    if channel not in ("sms", "email"):
-        return jsonify({"error": "Canal de vérification invalide (sms ou email)."}), 400
-
-    if channel == "sms":
-        target = normalize_guinea_phone(raw_target)
-        if not is_valid_guinea_phone(target):
-            return jsonify(
-                {"error": "Numéro guinéen invalide. Utilisez le format +2246XXXXXXXX."}
-            ), 400
-    else:
-        target = raw_target.lower()
-        if "@" not in target or "." not in target.split("@")[-1]:
-            return jsonify({"error": "Adresse e-mail invalide."}), 400
+    if not is_valid_email(raw_target):
+        return jsonify({"error": "Veuillez saisir une adresse e-mail valide."}), 400
 
     code = f"{secrets.randbelow(900000) + 100000:06d}"
     expires_at = utc_now() + timedelta(minutes=15)
-    message_text = (
-        f"MécaConnect Guinée : votre code de vérification est {code}. "
-        f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
-    )
 
-    if channel == "sms":
-        sent_ok, provider_info = send_sms_via_gateway(target, message_text)
-        if not sent_ok:
-            return jsonify({"error": provider_info}), 502
+    sent_ok, provider_info = send_email_otp(raw_target, code)
+    if not sent_ok:
+        return jsonify({"error": provider_info}), 502
 
-    save_otp_record(target, channel, code, expires_at)
+    save_otp_record(raw_target, "email", code, expires_at)
 
     response_body = {
         "message": (
-            f"Code à 6 chiffres envoyé par SMS au {target}. "
-            f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
-            if channel == "sms"
-            else f"Code à 6 chiffres envoyé par e-mail à {target}. "
+            f"Code à 6 chiffres envoyé par e-mail à {raw_target}. "
             f"Ce code expire dans 15 minutes. Ne partagez ce code à personne."
         ),
-        "channel": channel,
-        "target": target,
+        "channel": "email",
+        "target": raw_target,
         "expires_at": expires_at.isoformat(),
         "expires_in_minutes": 15,
     }
@@ -543,18 +488,15 @@ def send_otp():
 @app.route("/api/auth/verify-otp", methods=["POST"])
 def verify_otp():
     data = request.get_json(silent=True) or {}
-    channel = (data.get("channel") or "sms").strip().lower()
-    raw_target = (data.get("target") or "").strip()
+    raw_target = (data.get("target") or data.get("email") or "").strip().lower()
     code = "".join(ch for ch in str(data.get("code") or "") if ch.isdigit())
 
-    target = normalize_guinea_phone(raw_target) if channel == "sms" else raw_target.lower()
-    record = get_otp_record(target)
-
+    record = get_otp_record(raw_target)
     if not record:
-        return jsonify({"error": "Aucun code actif trouvé pour cet identifiant."}), 400
+        return jsonify({"error": "Aucun code actif trouvé pour cette adresse e-mail."}), 400
 
     if utc_now() > record["expires_at"]:
-        delete_otp_record(target)
+        delete_otp_record(raw_target)
         return jsonify(
             {
                 "error": "Ce code à 6 chiffres a expiré après 15 minutes. Demandez un nouveau code."
@@ -564,12 +506,12 @@ def verify_otp():
     if len(code) != 6 or code != record["code"]:
         return jsonify({"error": "Code à 6 chiffres incorrect."}), 400
 
-    mark_otp_verified(target)
+    mark_otp_verified(raw_target)
     return jsonify(
         {
-            "message": "Code vérifié avec succès. Ne partagez ce code à personne.",
+            "message": "Adresse e-mail vérifiée avec succès. Ne partagez ce code à personne.",
             "verified": True,
-            "target": target,
+            "target": raw_target,
         }
     ), 200
 
@@ -581,7 +523,6 @@ def register():
     password = data.get("password") or ""
     role = (data.get("role") or "chauffeur").strip().lower()
     ville = (data.get("ville") or "Conakry").strip()
-    channel = (data.get("verification_channel") or "").strip().lower()
 
     telephone = normalize_guinea_phone(data.get("telephone") or "")
     email = (data.get("email") or "").strip().lower()
@@ -595,37 +536,30 @@ def register():
     if len(password) < 4:
         return jsonify({"error": "Le mot de passe doit contenir au moins 4 caractères."}), 400
 
-    has_phone = bool(telephone)
-    has_email = bool(email)
-
-    if not has_phone and not has_email:
+    if not is_valid_email(email):
         return jsonify(
-            {"error": "Renseignez un numéro de téléphone (+224) ou une adresse e-mail."}
+            {"error": "Une adresse e-mail valide est requise pour la vérification du compte."}
         ), 400
 
-    if has_phone and not is_valid_guinea_phone(telephone):
+    if telephone and not is_valid_guinea_phone(telephone):
         return jsonify(
             {"error": "Numéro guinéen invalide. Format attendu : +2246XXXXXXXX."}
         ), 400
 
-    if has_email and ("@" not in email or "." not in email.split("@")[-1]):
-        return jsonify({"error": "Adresse e-mail invalide."}), 400
-
-    if has_phone and find_user_by_identifier(telephone):
-        return jsonify({"error": "Ce numéro de téléphone est déjà associé à un compte."}), 409
-
-    if has_email and find_user_by_identifier(email):
+    if find_user_by_identifier(email):
         return jsonify({"error": "Cette adresse e-mail est déjà associée à un compte."}), 409
 
-    otp_target = telephone if (channel == "sms" or (not channel and has_phone)) else email
-    otp_record = get_otp_record(otp_target)
+    if telephone and find_user_by_identifier(telephone):
+        return jsonify({"error": "Ce numéro de téléphone est déjà associé à un compte."}), 409
+
+    otp_record = get_otp_record(email)
     if not otp_record:
         return jsonify(
-            {"error": "Veuillez d'abord demander et vérifier le code à 6 chiffres."}
+            {"error": "Veuillez d'abord demander et vérifier le code à 6 chiffres envoyé par e-mail."}
         ), 400
 
     if utc_now() > otp_record["expires_at"]:
-        delete_otp_record(otp_target)
+        delete_otp_record(email)
         return jsonify({"error": "Le code de vérification a expiré après 15 minutes."}), 400
 
     if not otp_record.get("verified"):
@@ -637,8 +571,8 @@ def register():
     user = {
         "id": user_id,
         "nom": nom,
-        "telephone": telephone if has_phone else "",
-        "email": email if has_email else "",
+        "telephone": telephone,
+        "email": email,
         "role": role,
         "ville": ville,
         "password_hash": generate_password_hash(password),
@@ -648,7 +582,7 @@ def register():
 
     token = secrets.token_urlsafe(32)
     create_user_record(user, token)
-    delete_otp_record(otp_target)
+    delete_otp_record(email)
 
     return jsonify(
         {
@@ -672,7 +606,7 @@ def login():
 
     if not identifier or not password:
         return jsonify(
-            {"error": "Veuillez fournir votre téléphone (+224) ou e-mail et votre mot de passe."}
+            {"error": "Veuillez fournir votre e-mail ou téléphone (+224) et votre mot de passe."}
         ), 400
 
     user = find_user_by_identifier(identifier)
@@ -834,9 +768,11 @@ def create_payment():
     user = request.current_user
 
     montant_gnf = int(data.get("montant_gnf") or 0)
-    mode_paiement = (data.get("mode_paiement") or data.get("operateur") or "orange_money").strip().lower()
+    mode_paiement = (
+        data.get("mode_paiement") or data.get("operateur") or "orange_money"
+    ).strip().lower()
     telephone = normalize_guinea_phone(data.get("telephone") or user.get("telephone") or "")
-    om_validation_mode = (data.get("om_validation_mode") or "redirect").strip().lower()
+    om_validation_mode = (data.get("om_validation_mode") or "direct").strip().lower()
     om_promo_code = (data.get("om_promo_code") or "").strip()
 
     if montant_gnf <= 0:
@@ -847,6 +783,7 @@ def create_payment():
 
     payment_url = None
     statut = "confirme"
+    confirmation_message = f"Paiement de {montant_gnf:,} GNF confirmé avec succès.".replace(",", " ")
 
     if mode_paiement == "orange_money":
         if om_validation_mode == "promo_code":
@@ -855,22 +792,33 @@ def create_payment():
                     {"error": "Veuillez saisir le code promo / code de confirmation Orange Money."}
                 ), 400
             statut = "confirme_par_code_orange_money"
+            confirmation_message = (
+                f"Paiement Orange Money de {montant_gnf:,} GNF confirmé via le code "
+                f"« {om_promo_code} »."
+            ).replace(",", " ")
         else:
-            statut = "en_attente_confirmation_orange_money"
-            payment_url = (
-                f"https://webpayment.orange-money.com/gn"
-                f"?amount={montant_gnf}&currency=GNF&msisdn={telephone}"
-            )
+            statut = "confirme_orange_money"
+            confirmation_message = (
+                f"Paiement Orange Money de {montant_gnf:,} GNF enregistré et confirmé "
+                f"pour le numéro {telephone or 'Guinée'}."
+            ).replace(",", " ")
+
+    receipt_number = f"MC-GN-{uuid.uuid4().hex[:8].upper()}"
 
     payment = {
         "id": str(uuid.uuid4()),
+        "receipt_number": receipt_number,
         "user_id": user["id"],
         "montant_gnf": montant_gnf,
         "currency": "GNF",
         "mode_paiement": mode_paiement,
         "operateur": mode_paiement,
         "om_validation_mode": om_validation_mode if mode_paiement == "orange_money" else None,
-        "om_promo_code": om_promo_code if mode_paiement == "orange_money" and om_validation_mode == "promo_code" else None,
+        "om_promo_code": (
+            om_promo_code
+            if mode_paiement == "orange_money" and om_validation_mode == "promo_code"
+            else None
+        ),
         "telephone": telephone,
         "statut": statut,
         "payment_url": payment_url,
@@ -906,14 +854,23 @@ def create_payment():
     else:
         PAYMENTS_STORE.insert(0, payment)
 
-    serialized = {**payment, "created_at": payment["created_at"].isoformat()}
-    response = {"message": "Transaction enregistrée.", "payment": serialized}
-    if payment_url:
-        response["payment_url"] = payment_url
-
-    return jsonify(response), 201
+    serialized = {
+        **payment,
+        "created_at": payment["created_at"].isoformat(),
+    }
+    return jsonify(
+        {
+            "message": confirmation_message,
+            "receipt_number": receipt_number,
+            "payment": serialized,
+        }
+    ), 201
 
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true")
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true",
+    )
