@@ -481,41 +481,62 @@ def create_payment():
     if payment_method not in ("cash", "mobile_money", "card"):
         return jsonify({"error": "Mode de paiement invalide."}), 400
 
-    amount_val = int(amount_gnf)
+    try:
+        intervention_id_val = int(intervention_id)
+        amount_val = int(float(amount_gnf))
+    except (ValueError, TypeError):
+        return jsonify({"error": "intervention_id et amount_gnf doivent être numériques."}), 400
+
     if amount_val < 0:
         return jsonify({"error": "Le montant doit être positif."}), 400
 
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            rate = get_commission_rate(cur)
-            commission_val = round(amount_val * (rate / 100.0))
-            earning_val = amount_val - commission_val
-
-            cur.execute(
-                """
-                INSERT INTO payments (
-                    intervention_id, amount_gnf, commission_rate,
-                    commission_gnf, mechanic_earning_gnf, payment_method,
-                    payment_status, paid_at
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT i.id, i.mechanic_id, br.driver_id
+                    FROM interventions i
+                    JOIN breakdown_requests br ON br.id = i.request_id
+                    WHERE i.id = %s;
+                    """,
+                    (intervention_id_val,),
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, 'paid', CURRENT_TIMESTAMP)
-                RETURNING *;
-                """,
-                (intervention_id, amount_val, rate, commission_val, earning_val, payment_method),
-            )
-            payment = cur.fetchone()
+                parties = cur.fetchone()
+                if not parties:
+                    return jsonify({"error": f"Intervention #{intervention_id_val} introuvable."}), 404
 
-            cur.execute(
-                """
-                SELECT i.mechanic_id, br.driver_id
-                FROM interventions i
-                JOIN breakdown_requests br ON br.id = i.request_id
-                WHERE i.id = %s;
-                """,
-                (intervention_id,),
-            )
-            parties = cur.fetchone()
-            if parties:
+                cur.execute("SELECT id FROM payments WHERE intervention_id = %s;", (intervention_id_val,))
+                if cur.fetchone():
+                    return jsonify({"error": f"L'intervention #{intervention_id_val} a déjà été payée."}), 409
+
+                rate = get_commission_rate(cur)
+                commission_val = int(round(amount_val * (rate / 100.0)))
+                earning_val = int(amount_val - commission_val)
+
+                cur.execute(
+                    """
+                    INSERT INTO payments (
+                        intervention_id, amount_gnf, commission_rate,
+                        commission_gnf, mechanic_earning_gnf, payment_method,
+                        payment_status, paid_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, 'paid', CURRENT_TIMESTAMP)
+                    RETURNING *;
+                    """,
+                    (
+                        intervention_id_val,
+                        amount_val,
+                        rate,
+                        commission_val,
+                        earning_val,
+                        payment_method,
+                    ),
+                )
+                payment = cur.fetchone()
+
                 cur.execute(
                     "UPDATE mechanics SET balance_gnf = balance_gnf + %s WHERE user_id = %s;",
                     (earning_val, parties["mechanic_id"]),
@@ -537,9 +558,14 @@ def create_payment():
                     f"Revenu net crédité : {earning_val:,} GNF (commission {rate}% : {commission_val:,} GNF).".replace(",", " "),
                 )
 
-        conn.commit()
-
-    return jsonify({"payment": payment}), 201
+        return jsonify({"payment": payment}), 201
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur paiement : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
 
 
 @app.get("/api/notifications/<int:user_id>")
