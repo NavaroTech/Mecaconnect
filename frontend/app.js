@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://localhost:5000/api";
+const API_BASE_URL = "https://mecaconnect.vercel.app/api";
 
 const MecaSession = {
   saveUser(user) {
@@ -162,7 +162,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showFeedback(feedback, "success", "Compte créé ! Redirection...");
         setTimeout(() => MecaSession.redirectByRole(data.user.role), 800);
       } catch {
-        showFeedback(feedback, "error", "Backend inaccessible sur http://localhost:5000.");
+        showFeedback(feedback, "error", "Backend inaccessible.");
       }
     });
   }
@@ -193,7 +193,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showFeedback(feedback, "success", "Connexion réussie ! Redirection...");
         setTimeout(() => MecaSession.redirectByRole(data.user.role), 700);
       } catch {
-        showFeedback(feedback, "error", "Backend inaccessible sur http://localhost:5000.");
+        showFeedback(feedback, "error", "Backend inaccessible.");
       }
     });
   }
