@@ -8,9 +8,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-me")
 CORS(app)
 
-UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), "uploads")
+default_upload_dir = (
+    "/tmp/uploads" if os.getenv("VERCEL") else os.path.join(os.path.dirname(__file__), "uploads")
+)
+UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", default_upload_dir)
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
@@ -27,6 +31,10 @@ BREAKDOWN_TO_SPECIALTY = {
 
 
 def get_db_connection():
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return psycopg2.connect(database_url, cursor_factory=RealDictCursor)
+
     return psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),
         port=os.getenv("DB_PORT", "5432"),
@@ -97,8 +105,10 @@ def register():
 
     password_hash = generate_password_hash(password)
 
+    conn = None
     try:
-        with get_db_connection() as conn:
+        conn = get_db_connection()
+        with conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT id FROM users WHERE phone = %s OR (%s IS NOT NULL AND email = %s);",
@@ -160,11 +170,15 @@ def register():
                     "Bienvenue sur MECACONNECT",
                     "Votre compte a été créé. Votre panne, notre solution !",
                 )
-            conn.commit()
 
         return jsonify({"message": "Inscription réussie.", "user": user}), 201
     except Exception as exc:
+        if conn:
+            conn.rollback()
         return jsonify({"error": f"Erreur inscription : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
 
 
 @app.post("/api/auth/login")
@@ -238,7 +252,6 @@ def find_ranked_mechanics(cur, breakdown_type, lat, lng, exclude_mechanic_ids=No
         specs = r["specialties"] or []
         has_exact_spec = preferred_specialty in specs or "Mécanique générale" in specs
         dist_km = haversine_km(lat, lng, r["latitude"], r["longitude"])
-        # Score plus bas = meilleur classement (priorité spécialité + proximité)
         spec_penalty = 0.0 if has_exact_spec else 15.0
         score = dist_km + spec_penalty
         ranked.append({
@@ -282,8 +295,10 @@ def create_breakdown():
     lat = float(data["latitude"])
     lng = float(data["longitude"])
 
+    conn = None
     try:
-        with get_db_connection() as conn:
+        conn = get_db_connection()
+        with conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT user_id FROM drivers WHERE user_id = %s;", (driver_id,))
                 if not cur.fetchone():
@@ -356,8 +371,6 @@ def create_breakdown():
                     "Votre demande est enregistrée et la recherche automatique d'un mécanicien est lancée.",
                 )
 
-            conn.commit()
-
         return jsonify({
             "message": "Demande créée et recherche lancée.",
             "request": req_row,
@@ -365,7 +378,12 @@ def create_breakdown():
             "proposed_intervention": proposed_intervention,
         }), 201
     except Exception as exc:
+        if conn:
+            conn.rollback()
         return jsonify({"error": f"Erreur création demande : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
 
 
 @app.post("/api/interventions/<int:intervention_id>/respond")
@@ -408,7 +426,6 @@ def respond_intervention(intervention_id):
                 conn.commit()
                 return jsonify({"intervention": updated_inter, "next_candidate": None}), 200
 
-            # Refus -> proposer au prochain mécanicien disponible
             cur.execute(
                 """
                 UPDATE interventions
