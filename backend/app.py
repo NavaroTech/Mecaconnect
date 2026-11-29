@@ -280,6 +280,67 @@ def update_mechanic_location(user_id):
             conn.close()
 
 
+@app.get("/api/mechanics/<int:user_id>/interventions")
+def get_mechanic_interventions(user_id):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    i.id,
+                    i.request_id,
+                    i.status,
+                    i.created_at,
+                    i.responded_at,
+                    br.vehicle_type,
+                    br.brand,
+                    br.model,
+                    br.license_plate,
+                    br.breakdown_type,
+                    br.urgency_level,
+                    br.description,
+                    br.latitude,
+                    br.longitude,
+                    br.phone AS driver_phone,
+                    u.full_name AS driver_name
+                FROM interventions i
+                JOIN breakdown_requests br ON br.id = i.request_id
+                JOIN users u ON u.id = br.driver_id
+                WHERE i.mechanic_id = %s
+                ORDER BY i.created_at DESC, i.id DESC;
+                """,
+                (user_id,),
+            )
+            items = cur.fetchall()
+
+            cur.execute(
+                """
+                SELECT is_verified, is_available, latitude, longitude, balance_gnf
+                FROM mechanics
+                WHERE user_id = %s;
+                """,
+                (user_id,),
+            )
+            mech = cur.fetchone()
+
+    if not mech:
+        return jsonify({"error": "Profil mécanicien introuvable."}), 404
+
+    stats = {
+        "received": len(items),
+        "proposed": sum(1 for x in items if x["status"] == "proposed"),
+        "accepted": sum(1 for x in items if x["status"] == "accepted"),
+        "completed": sum(1 for x in items if x["status"] == "completed"),
+        "balance_gnf": int(mech["balance_gnf"] or 0),
+    }
+
+    return jsonify({
+        "mechanic": mech,
+        "stats": stats,
+        "interventions": items,
+    }), 200
+
+
 def find_ranked_mechanics(cur, breakdown_type, lat, lng, exclude_mechanic_ids=None):
     exclude_mechanic_ids = exclude_mechanic_ids or []
     preferred_specialty = BREAKDOWN_TO_SPECIALTY.get(breakdown_type, "Mécanique générale")

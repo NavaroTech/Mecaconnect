@@ -300,7 +300,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Réponse mécanicien
+  // Réponse mécanicien (par ID manuel)
   const btnAccept = document.getElementById("btnAcceptIntervention");
   const btnRefuse = document.getElementById("btnRefuseIntervention");
   const mechFeedback = document.getElementById("mechanicFeedback");
@@ -329,6 +329,9 @@ document.addEventListener("DOMContentLoaded", () => {
           ? `Intervention #${interId} acceptée.`
           : `Intervention #${interId} refusée. ${data.next_intervention ? `Nouvelle proposition #${data.next_intervention.id} envoyée.` : "Aucun autre mécanicien disponible."}`
       );
+      if (user && user.role === "mechanic") {
+        loadMechanicDashboard();
+      }
     } catch {
       showFeedback(mechFeedback, "error", "Backend inaccessible.");
     }
@@ -336,6 +339,145 @@ document.addEventListener("DOMContentLoaded", () => {
 
   btnAccept?.addEventListener("click", () => sendInterventionResponse("accept"));
   btnRefuse?.addEventListener("click", () => sendInterventionResponse("refuse"));
+
+  // Liste automatique des demandes & gestion disponibilité/GPS côté mécanicien
+  const mechInterList = document.getElementById("mechanicInterventionsList");
+  const btnGoAvailable = document.getElementById("btnGoAvailable");
+  const btnGoUnavailable = document.getElementById("btnGoUnavailable");
+  const btnRefreshMechanic = document.getElementById("btnRefreshMechanic");
+  const mechStatusText = document.getElementById("mechStatusText");
+
+  async function loadMechanicDashboard() {
+    if (!user || user.role !== "mechanic" || !mechInterList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/mechanics/${user.id}/interventions`);
+      const data = await res.json();
+      if (!res.ok) {
+        mechInterList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement."}</p>`;
+        return;
+      }
+
+      const stats = data.stats || {};
+      const kpiRec = document.getElementById("mechKpiReceived");
+      const kpiProp = document.getElementById("mechKpiProposed");
+      const kpiAcc = document.getElementById("mechKpiAccepted");
+      const kpiBal = document.getElementById("mechKpiBalance");
+      if (kpiRec) kpiRec.textContent = stats.received ?? 0;
+      if (kpiProp) kpiProp.textContent = stats.proposed ?? 0;
+      if (kpiAcc) kpiAcc.textContent = stats.accepted ?? 0;
+      if (kpiBal) kpiBal.textContent = formatGnf(stats.balance_gnf ?? 0);
+
+      if (mechStatusText && data.mechanic) {
+        const m = data.mechanic;
+        const posLabel =
+          m.latitude != null && m.longitude != null
+            ? `${Number(m.latitude).toFixed(5)}, ${Number(m.longitude).toFixed(5)}`
+            : "Non renseignée";
+        mechStatusText.textContent = `Statut : ${m.is_available ? "Disponible" : "Indisponible"} | Vérifié : ${m.is_verified ? "Oui" : "Non"} | Position : ${posLabel}`;
+      }
+
+      const items = data.interventions || [];
+      if (!items.length) {
+        mechInterList.innerHTML = "<p>Aucune proposition ou intervention pour le moment.</p>";
+        return;
+      }
+
+      mechInterList.innerHTML = items
+        .map(
+          (item) => `
+          <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
+            <p><strong>Intervention #${item.id}</strong> (Demande #${item.request_id}) — <strong>Statut :</strong> ${item.status}</p>
+            <p><strong>Panne :</strong> ${item.breakdown_type} (${item.urgency_level}) — <strong>Véhicule :</strong> ${item.brand} ${item.model} (${item.license_plate})</p>
+            <p><strong>Chauffeur :</strong> ${item.driver_name} (${item.driver_phone}) — <strong>Description :</strong> ${item.description}</p>
+            ${
+              item.status === "proposed"
+                ? `<div style="display:flex; gap:0.6rem; margin-top:0.6rem;">
+                    <button type="button" class="btn btn-primary" onclick="respondMechanicItem(${item.id}, 'accept')">Accepter #${item.id}</button>
+                    <button type="button" class="btn btn-outline" onclick="respondMechanicItem(${item.id}, 'refuse')">Refuser #${item.id}</button>
+                   </div>`
+                : ""
+            }
+          </div>`
+        )
+        .join("");
+    } catch {
+      mechInterList.innerHTML = "<p>Impossible de charger les demandes.</p>";
+    }
+  }
+
+  window.respondMechanicItem = async function (interId, action) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/interventions/${interId}/respond`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechFeedback, "error", data.error || "Erreur.");
+        return;
+      }
+      showFeedback(
+        mechFeedback,
+        "success",
+        action === "accept"
+          ? `Intervention #${interId} acceptée.`
+          : `Intervention #${interId} refusée.`
+      );
+      loadMechanicDashboard();
+    } catch {
+      showFeedback(mechFeedback, "error", "Backend inaccessible.");
+    }
+  };
+
+  async function updateMechanicStatus(isAvailable) {
+    if (!user || user.role !== "mechanic") return;
+    if (!navigator.geolocation) {
+      showFeedback(mechFeedback, "error", "Géolocalisation non prise en charge.");
+      return;
+    }
+    showFeedback(mechFeedback, "success", "Récupération de la position GPS en cours...");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const res = await fetch(`${API_BASE_URL}/mechanics/${user.id}/location`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              latitude: Number(pos.coords.latitude.toFixed(6)),
+              longitude: Number(pos.coords.longitude.toFixed(6)),
+              is_available: isAvailable,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showFeedback(mechFeedback, "error", data.error || "Erreur mise à jour.");
+            return;
+          }
+          showFeedback(
+            mechFeedback,
+            "success",
+            `Position GPS mise à jour (${isAvailable ? "Disponible" : "Indisponible"}).`
+          );
+          loadMechanicDashboard();
+        } catch {
+          showFeedback(mechFeedback, "error", "Backend inaccessible.");
+        }
+      },
+      () => {
+        showFeedback(mechFeedback, "error", "Autorisez la géolocalisation dans le navigateur du téléphone.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  btnGoAvailable?.addEventListener("click", () => updateMechanicStatus(true));
+  btnGoUnavailable?.addEventListener("click", () => updateMechanicStatus(false));
+  btnRefreshMechanic?.addEventListener("click", loadMechanicDashboard);
+
+  if (user && user.role === "mechanic") {
+    loadMechanicDashboard();
+  }
 
   // Paiement & calcul commission
   const paymentForm = document.getElementById("paymentForm");

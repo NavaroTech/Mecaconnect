@@ -21,16 +21,35 @@
     <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;"></p>
 
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">Demandes reçues</div><div class="kpi-value">0</div></div>
-      <div class="kpi-card"><div class="kpi-label">Nouvelles demandes</div><div class="kpi-value">0</div></div>
-      <div class="kpi-card"><div class="kpi-label">Acceptées</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Demandes reçues</div><div class="kpi-value" id="mechKpiReceived">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Nouvelles propositions</div><div class="kpi-value" id="mechKpiProposed">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Acceptées</div><div class="kpi-value" id="mechKpiAccepted">0</div></div>
       <div class="kpi-card"><div class="kpi-label">En cours</div><div class="kpi-value">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Terminées</div><div class="kpi-value">0</div></div>
-      <div class="kpi-card"><div class="kpi-label">Solde disponible</div><div class="kpi-value">0 GNF</div></div>
+      <div class="kpi-card"><div class="kpi-label">Solde disponible</div><div class="kpi-value" id="mechKpiBalance">0 GNF</div></div>
+    </div>
+
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
+      <h2>Disponibilité &amp; Position GPS</h2>
+      <p id="mechStatusText" style="color: var(--texte-secondaire); margin: 0.5rem 0 1rem;">
+        Activez votre disponibilité et partagez votre position GPS pour recevoir des demandes à proximité.
+      </p>
+      <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <button type="button" id="btnGoAvailable" class="btn btn-primary">📍 Passer Disponible &amp; envoyer ma position</button>
+        <button type="button" id="btnGoUnavailable" class="btn btn-outline">Passer Indisponible</button>
+        <button type="button" id="btnRefreshMechanic" class="btn btn-secondary">Actualiser les demandes</button>
+      </div>
+    </div>
+
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
+      <h2>Demandes &amp; propositions reçues</h2>
+      <div id="mechanicInterventionsList" style="margin-top: 1rem;">
+        <p style="color: var(--texte-secondaire);">Chargement des demandes...</p>
+      </div>
     </div>
 
     <div class="panel-box">
-      <h2>Répondre à une proposition d'intervention</h2>
+      <h2>Répondre à une proposition d'intervention (par ID)</h2>
       <div class="form-grid" style="margin-top: 1rem;">
         <div class="form-group">
           <label for="interventionIdInput">ID de l'intervention</label>
