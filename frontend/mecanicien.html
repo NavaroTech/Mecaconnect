@@ -3,44 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MécaConnect Guinée — Espace Mécanicien</title>
+  <title>Espace Mécanicien — MECACONNECT</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <header class="topbar">
-    <a href="index.html" class="brand-wrap">
-      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
-      <div>
-        <span class="brand-title">MécaConnect</span>
-        <span class="badge-gn">Espace Mécanicien</span>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+      <div class="nav-actions">
+        <button type="button" id="btnLogout" class="btn btn-secondary">Déconnexion</button>
       </div>
-    </a>
-    <div class="topbar-right">
-      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Mécanicien</strong></span>
-      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
-        <span class="bar"></span><span class="bar"></span><span class="bar"></span>
-      </button>
     </div>
   </header>
 
-  <nav class="main-nav" id="mainNav">
-    <a href="index.html" class="nav-link">Accueil</a>
-    <a href="mecanicien.html" class="nav-link active" data-role-only="mecanicien">Espace Mécanicien</a>
-    <a href="paiement.html" class="nav-link" data-role-only="mecanicien,admin">Paiement GNF</a>
-    <a href="profil.html" class="nav-link" data-role-only="mecanicien,admin">Mon Profil</a>
-    <div class="nav-auth-group">
-      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
-    </div>
-  </nav>
+  <main class="container" style="padding: 2rem 0;">
+    <h1>Espace Mécanicien</h1>
+    <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;"></p>
 
-  <main class="container">
-    <section class="card">
-      <h1>Demandes de dépannage disponibles</h1>
-      <p style="color:var(--text-muted);">
-        Acceptez les interventions proches de votre atelier et suivez leur avancement.
-      </p>
-      <div id="mechanicMissionsList"><p>Chargement des missions...</p></div>
-    </section>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Demandes reçues</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Nouvelles demandes</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Acceptées</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">En cours</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Terminées</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Solde disponible</div><div class="kpi-value">0 GNF</div></div>
+    </div>
+
+    <div class="panel-box">
+      <h2>Répondre à une proposition d'intervention</h2>
+      <div class="form-grid" style="margin-top: 1rem;">
+        <div class="form-group">
+          <label for="interventionIdInput">ID de l'intervention</label>
+          <input type="number" id="interventionIdInput" placeholder="Ex. 1" />
+        </div>
+        <div class="form-group" style="justify-content: flex-end; flex-direction: row; gap: 0.75rem; align-items: flex-end;">
+          <button type="button" id="btnAcceptIntervention" class="btn btn-primary">Accepter</button>
+          <button type="button" id="btnRefuseIntervention" class="btn btn-outline">Refuser</button>
+        </div>
+      </div>
+      <div id="mechanicFeedback" class="feedback"></div>
+    </div>
   </main>
 
   <script src="app.js"></script>

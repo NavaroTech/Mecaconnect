@@ -3,160 +3,162 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MécaConnect Guinée — Accueil</title>
+  <title>MECACONNECT — Votre panne, notre solution !</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <a href="index.html" class="brand-wrap">
-      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
-      <div>
-        <span class="brand-title">MécaConnect</span>
-        <span class="badge-gn">Guinée (+224)</span>
-      </div>
-    </a>
+  <header class="navbar">
+    <div class="container nav-content" id="navbar">
+      <a href="index.html" class="logo">
+        <img src="images/logo.jpg" alt="Logo MECACONNECT" class="logo-img" />
+        <span>MECA<span>CONNECT</span></span>
+      </a>
 
-    <div class="topbar-right">
-      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Invité</strong></span>
-      <button
-        type="button"
-        id="mobileMenuToggle"
-        class="menu-toggle-btn"
-        aria-label="Ouvrir le menu"
-        aria-expanded="false"
-      >
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-      </button>
+      <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html" class="active">Accueil</a></li>
+          <li><a href="#services">Nos services</a></li>
+          <li><a href="#comment-ca-marche">Comment ça marche ?</a></li>
+          <li><a href="demande.html">Trouver un mécanicien</a></li>
+          <li><a href="inscription.html?role=mechanic">Devenir mécanicien</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions" id="authNavActions">
+        <a href="connexion.html" class="btn btn-outline">Connexion</a>
+        <a href="inscription.html" class="btn btn-primary">S'inscrire</a>
+      </div>
     </div>
   </header>
 
-  <nav class="main-nav" id="mainNav">
-    <a href="index.html" class="nav-link active">Accueil</a>
-    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
-    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
-    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
-    <a href="profil.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Mon Profil</a>
-
-    <div class="nav-auth-group">
-      <a href="connexion.html" class="btn btn-secondary" data-guest-only>Se connecter</a>
-      <a href="inscription.html" class="btn btn-primary" data-guest-only>Créer un compte</a>
-      <button type="button" id="logoutBtn" class="btn btn-secondary" data-auth-only>Déconnexion</button>
-    </div>
-  </nav>
-
-  <main class="container">
-    <section class="card hero-card">
-      <h1>MécaConnect Guinée</h1>
-      <p>
-        La plateforme de mise en relation rapide entre chauffeurs, mécaniciens et ateliers
-        en République de Guinée (+224), avec paiements sécurisés en Francs guinéens (GNF).
-      </p>
-      <div class="hero-actions">
-        <a href="inscription.html" class="btn btn-primary" data-guest-only>Créer un compte</a>
-        <a href="connexion.html" class="btn btn-secondary" data-guest-only>Se connecter</a>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Découvrez nos espaces</h2>
-      <p style="color:var(--text-muted);margin-bottom:16px;">
-        Consultez nos services ci-dessous. Cliquez sur un espace pour vous connecter ou créer votre compte.
-      </p>
-
-      <div class="spaces-grid">
-        <article class="space-card" data-role-only="chauffeur">
-          <div>
-            <h3>Espace Chauffeur</h3>
-            <p>
-              Signalez une panne en urgence à Conakry ou à l'intérieur du pays, suivez l'arrivée
-              du mécanicien et réglez votre prestation en GNF.
-            </p>
-          </div>
-          <a href="chauffeur.html" class="btn btn-primary">Accéder à l'Espace Chauffeur</a>
-        </article>
-
-        <article class="space-card" data-role-only="mecanicien">
-          <div>
-            <h3>Espace Mécanicien</h3>
-            <p>
-              Recevez des demandes de dépannage proches de votre atelier, gérez vos interventions
-              et encaissez vos prestations en Francs guinéens.
-            </p>
-          </div>
-          <a href="mecanicien.html" class="btn btn-primary">Accéder à l'Espace Mécanicien</a>
-        </article>
-
-        <article class="space-card">
-          <div>
-            <h3>Paiement Mobile &amp; Atelier (GNF)</h3>
-            <p>
-              Payez facilement via Orange Money (confirmation directe ou code promo Orange Money),
-              MTN MoMo, carte ou en espèces.
-            </p>
-          </div>
-          <a href="paiement.html" class="btn btn-secondary">Accéder au Paiement GNF</a>
-        </article>
-      </div>
-    </section>
-
-    <section class="card" id="servicesShowcase">
-      <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
-        <img src="images/logo.jpg" alt="Badge Mécanicien MécaConnect" class="brand-showcase-img" />
-        <div>
-          <h2 style="margin:0;">Nos services de dépannage &amp; mécanique</h2>
-          <p style="margin:4px 0 0;color:var(--text-muted);">
-            Assistance rapide en Guinée (+224) avec tarifs transparents en GNF.
-          </p>
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="badge">Dépannage automobile géolocalisé</span>
+        <h1>Votre panne, notre solution !</h1>
+        <p>
+          MECACONNECT facilite la recherche rapide d'un mécanicien qualifié, vérifié et disponible
+          à proximité du chauffeur, avec suivi d'intervention et paiement transparent en GNF.
+        </p>
+        <div class="hero-buttons">
+          <a href="demande.html" class="btn btn-primary">Demander un dépannage</a>
+          <a href="inscription.html?role=mechanic" class="btn btn-light-outline">Devenir mécanicien</a>
         </div>
       </div>
 
-      <div class="services-gallery-grid">
-        <article class="atelier-card">
-          <img src="images/meca2.jpg" alt="Réparation moteur" class="service-media" />
-          <h3>Réparation moteur</h3>
-          <p>Diagnostic et intervention mécanique sur moteur et organes essentiels.</p>
+      <aside class="hero-card">
+        <div class="hero-media">
+          <img src="images/meca1.jpg" alt="Intervention de dépannage automobile MECACONNECT" />
+        </div>
+        <h2>Pourquoi MECACONNECT ?</h2>
+        <ul>
+          <li><strong>Recherche auto :</strong> proximité, spécialité, disponibilité et compte validé.</li>
+          <li><strong>4 espaces dédiés :</strong> visiteur, chauffeur, mécanicien et administrateur.</li>
+          <li><strong>Paiements clairs :</strong> espèces, mobile ou électronique avec calcul des commissions.</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section id="services" class="section">
+    <div class="container">
+      <div class="section-header">
+        <h2>Nos services &amp; spécialités</h2>
+        <p>Une réponse rapide pour les conducteurs et une visibilité accrue pour les mécaniciens.</p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca2.jpg" alt="Dépannage d'urgence et moteur" class="card-img" />
+          </div>
+          <h3>Dépannage &amp; moteur</h3>
+          <p>Batterie déchargée, pneu crevé, problème de démarrage, surchauffe moteur ou panne mécanique.</p>
         </article>
 
-        <article class="atelier-card">
-          <img src="images/meca3.jpg" alt="Remorquage plateau" class="service-media" />
-          <h3>Remorquage plateau</h3>
-          <p>Prise en charge sécurisée de votre véhicule immobilisé vers un atelier.</p>
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca3.jpg" alt="Diagnostic électronique et électricité auto" class="card-img" />
+          </div>
+          <h3>Électricité &amp; diagnostic</h3>
+          <p>Alternateurs, faisceaux électriques, capteurs, batterie et diagnostic complet du véhicule.</p>
         </article>
 
-        <article class="atelier-card">
-          <img src="images/meca6.jpg" alt="Dépannage roue et pneu" class="service-media" />
-          <h3>Roues &amp; pneumatiques</h3>
-          <p>Changement de roue, crevaison et vérification de la liaison au sol.</p>
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca4.jpg" alt="Freinage et pneumatique" class="card-img" />
+          </div>
+          <h3>Freinage &amp; pneumatique</h3>
+          <p>Plaquettes et disques de frein, roues, crevaisons, suspension et contrôle de sécurité.</p>
         </article>
 
-        <article class="atelier-card">
-          <img src="images/meca5.jpg" alt="Contrôle moteur en atelier" class="service-media" />
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca5.jpg" alt="Contrôle et entretien courant" class="card-img" />
+          </div>
           <h3>Contrôle &amp; entretien</h3>
-          <p>Vérification des fluides, batterie, courroies et entretien préventif.</p>
+          <p>Révision périodique, vidange, filtres et prévention des pannes sur route.</p>
         </article>
 
-        <article class="atelier-card">
-          <img src="images/meca4.jpg" alt="Intervention sur pont élévateur" class="service-media" />
-          <h3>Châssis &amp; soubassement</h3>
-          <p>Inspection complète sous véhicule sur pont élévateur en atelier.</p>
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca6.jpg" alt="Climatisation, boîte de vitesses et carrosserie" class="card-img" />
+          </div>
+          <h3>Climatisation &amp; boîte</h3>
+          <p>Boîte de vitesses, embrayage, climatisation et réparations ciblées selon vos besoins.</p>
         </article>
 
-        <article class="atelier-card">
-          <img src="images/meca1.jpg" alt="Freins et suspension" class="service-media" />
-          <h3>Freins &amp; suspension</h3>
-          <p>Intervention rapide sur freinage, amortisseurs et trains roulants.</p>
-        </article>
-
-        <article class="atelier-card">
-          <img src="images/meca7.jpg" alt="Véhicule pris en charge" class="service-media" />
-          <h3>Assistance &amp; prise en charge</h3>
-          <p>Suivi clair de l'intervention et accompagnement de bout en bout.</p>
+        <article class="card">
+          <div class="card-media">
+            <img src="images/meca1.jpg" alt="Suivi et transparence MECACONNECT" class="card-img" />
+          </div>
+          <h3>Suivi &amp; transparence</h3>
+          <p>Suivi en direct, historique des missions, notifications, réclamations et paiements en GNF.</p>
         </article>
       </div>
-    </section>
-  </main>
+    </div>
+  </section>
+
+  <section id="comment-ca-marche" class="section section-gris">
+    <div class="container">
+      <div class="section-header">
+        <h2>Comment ça marche ?</h2>
+        <p>Un processus structuré en 4 grandes étapes.</p>
+      </div>
+      <div class="grid-4">
+        <article class="card">
+          <div class="step-number">1</div>
+          <h3>Signaler la panne</h3>
+          <p>Renseignez votre véhicule, le type de panne, l'urgence et partagez votre position GPS.</p>
+        </article>
+        <article class="card">
+          <div class="step-number">2</div>
+          <h3>Recherche auto</h3>
+          <p>Le système sélectionne et classe les mécaniciens validés, disponibles et proches.</p>
+        </article>
+        <article class="card">
+          <div class="step-number">3</div>
+          <h3>Intervention</h3>
+          <p>Le mécanicien accepte (ou bascule vers un autre pro en cas de refus) et rejoint le chauffeur.</p>
+        </article>
+        <article class="card">
+          <div class="step-number">4</div>
+          <h3>Paiement &amp; avis</h3>
+          <p>Réglez l'intervention en GNF, consultez votre historique et évaluez le professionnel.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container">
+      <p><strong class="logo-light">MECACONNECT</strong> — « Votre panne, notre solution ! »</p>
+      <div class="footer-bottom">© 2026 MECACONNECT. Tous droits réservés.</div>
+    </div>
+  </footer>
 
   <script src="app.js"></script>
 </body>

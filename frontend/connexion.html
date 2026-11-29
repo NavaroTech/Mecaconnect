@@ -3,70 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MécaConnect Guinée — Connexion</title>
+  <title>Connexion — MECACONNECT</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <header class="topbar">
-    <a href="index.html" class="brand-wrap">
-      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
-      <div>
-        <span class="brand-title">MécaConnect</span>
-        <span class="badge-gn">Guinée (+224)</span>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+      <div class="nav-actions">
+        <a href="inscription.html" class="btn btn-primary">S'inscrire</a>
       </div>
-    </a>
-
-    <div class="topbar-right">
-      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Invité</strong></span>
-      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-      </button>
     </div>
   </header>
 
-  <nav class="main-nav" id="mainNav">
-    <a href="index.html" class="nav-link">Accueil</a>
-    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
-    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
-    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
-
-    <div class="nav-auth-group">
-      <a href="inscription.html" class="btn btn-primary">Créer un compte</a>
-    </div>
-  </nav>
-
-  <main class="container">
-    <section class="card" style="max-width:480px;margin:0 auto;">
-      <h1>Connexion</h1>
-      <p id="loginRedirectNotice" class="security-notice hidden"></p>
-
-      <form id="loginForm">
+  <main class="container" style="padding: 3rem 0;">
+    <div class="panel-box" style="max-width: 460px; margin: 0 auto;">
+      <span class="badge">Connexion</span>
+      <h1>Se connecter</h1>
+      <form id="loginForm" style="margin-top: 1rem;">
         <div class="form-group">
-          <label for="loginIdentifier">Numéro de téléphone (+224) ou Adresse e-mail</label>
-          <input
-            type="text"
-            id="loginIdentifier"
-            placeholder="+224620000000 ou exemple@domaine.com"
-            required
-          />
+          <label for="identifier">Téléphone ou Email *</label>
+          <input type="text" id="identifier" required />
         </div>
-
         <div class="form-group">
-          <label for="loginPassword">Mot de passe</label>
-          <input type="password" id="loginPassword" placeholder="Votre mot de passe" required />
+          <label for="loginPassword">Mot de passe *</label>
+          <input type="password" id="loginPassword" required />
         </div>
-
-        <button type="submit" class="btn btn-primary" style="width:100%;">Se connecter</button>
-        <p id="loginStatus" class="hidden" style="margin-top:12px;font-weight:600;"></p>
+        <button type="submit" class="btn btn-secondary" style="width: 100%; padding: 0.85rem;">Connexion</button>
+        <div id="loginFeedback" class="feedback"></div>
       </form>
-
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line-light);text-align:center;">
-        <p style="margin:0 0 10px;">Vous n'avez pas encore de compte ?</p>
-        <a href="inscription.html" class="btn btn-secondary" style="width:100%;">Créer un compte gratuitement</a>
-      </div>
-    </section>
+    </div>
   </main>
 
   <script src="app.js"></script>

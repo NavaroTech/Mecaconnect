@@ -1,128 +1,101 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Administration — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Espace Administrateur — MECACONNECT</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content" id="navbar">
+      <a href="index.html" class="logo">
+        <img src="images/logo.jpg" alt="Logo MECACONNECT" class="logo-img" />
+        <span>MECA<span>CONNECT</span></span>
+      </a>
 
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="admin.html" class="sub-nav-link active">🛡️ Supervision Admin</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+      <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="admin.html" class="active">Administration</a></li>
+          <li><a href="notifications.html">Notifications</a></li>
+          <li><a href="profil.html">Profil</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" id="btnLogout" class="btn btn-secondary">Déconnexion</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding: 2rem 0 3rem;">
+    <h1>Espace Administrateur</h1>
+    <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;">
+      « Votre panne, notre solution ! » — Configuration globale, validation des professionnels et contrôle financier.
+    </p>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Utilisateurs actifs</div>
+        <div class="kpi-value" id="kpiAdminUsers">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Mécaniciens à valider</div>
+        <div class="kpi-value" id="kpiPendingMechanics">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Demandes de dépannage</div>
+        <div class="kpi-value" id="kpiAdminBreakdowns">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Commission actuelle</div>
+        <div class="kpi-value" id="kpiCurrentCommission">10%</div>
+      </div>
     </div>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item active">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
+    <div class="form-grid" style="align-items: start;">
+      <div class="panel-box">
+        <h2>Taux de commission (%)</h2>
+        <p style="color: var(--texte-secondaire); font-size: 0.92rem; margin-bottom: 1rem;">
+          Définissez le pourcentage prélevé par MECACONNECT sur chaque intervention payée en GNF.
+        </p>
+        <form id="commissionForm">
+          <div class="form-group">
+            <label for="commissionRate">Commission MECACONNECT (%)</label>
+            <input type="number" step="0.1" min="0" max="100" id="commissionRate" value="10" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Enregistrer le taux</button>
+          <div id="adminFeedback" class="feedback"></div>
+        </form>
+      </div>
 
-        <main class="main-content">
-            <section class="card">
-                <div class="page-header">
-                    <div>
-                        <h1>🛡️ Supervision globale MécaConnect Guinée</h1>
-                        <p class="kyc-hint">Suivi des membres, interventions en cours et volumes financiers en GNF.</p>
-                    </div>
-                    <span class="status-badge">Accès Administrateur</span>
-                </div>
-
-                <div class="form-grid">
-                    <div class="card">
-                        <strong>Comptes inscrits</strong>
-                        <p id="statUsers" style="font-size: 1.4rem; font-weight: 800; margin: 6px 0 0; color: var(--navy);">0</p>
-                    </div>
-                    <div class="card">
-                        <strong>Interventions</strong>
-                        <p id="statInterventions" style="font-size: 1.4rem; font-weight: 800; margin: 6px 0 0; color: var(--navy);">0</p>
-                    </div>
-                    <div class="card">
-                        <strong>Volume paiements (GNF)</strong>
-                        <p id="statRevenue" style="font-size: 1.4rem; font-weight: 800; margin: 6px 0 0; color: var(--orange-dark);">0 GNF</p>
-                    </div>
-                </div>
-
-                <div id="adminStatus" class="status-box hidden"></div>
-            </section>
-
-            <section class="card">
-                <h2>👥 Utilisateurs</h2>
-                <div style="overflow-x: auto;">
-                    <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                        <thead>
-                            <tr>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Nom</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">E-mail</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Téléphone</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Rôle</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Ville</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Statut</th>
-                            </tr>
-                        </thead>
-                        <tbody id="adminUsersTableBody"></tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section class="card">
-                <h2>🚨 Interventions</h2>
-                <div style="overflow-x: auto;">
-                    <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                        <thead>
-                            <tr>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Type</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Localisation</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Montant</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Statut</th>
-                            </tr>
-                        </thead>
-                        <tbody id="adminInterventionsTableBody"></tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section class="card">
-                <h2>💳 Paiements GNF</h2>
-                <div style="overflow-x: auto;">
-                    <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                        <thead>
-                            <tr>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Opérateur</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Téléphone</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Montant</th>
-                                <th style="padding: 8px; border-bottom: 1px solid var(--border);">Statut</th>
-                            </tr>
-                        </thead>
-                        <tbody id="adminPaymentsTableBody"></tbody>
-                    </table>
-                </div>
-            </section>
-        </main>
+      <div class="panel-box">
+        <h2>Validation d'un compte mécanicien</h2>
+        <p style="color: var(--texte-secondaire); font-size: 0.92rem; margin-bottom: 1rem;">
+          Validez ou suspendez un professionnel avant qu'il reçoive des propositions géolocalisées.
+        </p>
+        <form id="verifyMechanicForm">
+          <div class="form-group">
+            <label for="mechanicIdInput">ID du mécanicien</label>
+            <input type="number" min="1" id="mechanicIdInput" placeholder="Ex. 1" required />
+          </div>
+          <div class="form-group">
+            <label for="mechanicVerifyStatus">Statut de validation</label>
+            <select id="mechanicVerifyStatus">
+              <option value="true">Validé (compte actif pour interventions)</option>
+              <option value="false">En attente / Suspendu</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-secondary">Mettre à jour le statut</button>
+          <div id="mechanicVerifyFeedback" class="feedback"></div>
+        </form>
+      </div>
     </div>
+  </main>
 
-    <script src="app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

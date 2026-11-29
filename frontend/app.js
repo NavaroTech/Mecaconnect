@@ -1,520 +1,432 @@
-(function () {
-  const DEFAULT_API_BASE = "https://mecaconnect-api.onrender.com/api";
+const API_BASE_URL = "http://localhost:5000/api";
 
-  function getApiBase() {
-    if (window.MECACONNECT_API_BASE) {
-      return String(window.MECACONNECT_API_BASE).replace(/\/+$/, "");
-    }
-    const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
-      return "http://127.0.0.1:5000/api";
-    }
-    return DEFAULT_API_BASE;
-  }
-
-  function normalizeGuineaPhone(raw) {
-    const digits = String(raw || "").replace(/\D+/g, "");
-    if (!digits) return "";
-    if (digits.startsWith("224") && digits.length === 12) {
-      return `+${digits}`;
-    }
-    if (digits.length === 9 && digits.startsWith("6")) {
-      return `+224${digits}`;
-    }
-    return String(raw || "").trim();
-  }
-
-  function isValidGuineaPhone(raw) {
-    const norm = normalizeGuineaPhone(raw);
-    return /^\+2246\d{8}$/.test(norm);
-  }
-
-  function isValidEmailAddress(val) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || "").trim());
-  }
-
-  function saveAuthSession(token, user) {
-    if (token) {
-      localStorage.setItem("mecaconnect_token", token);
-      localStorage.setItem("token", token);
-    }
-    if (user) {
-      localStorage.setItem("mecaconnect_user", JSON.stringify(user));
-      localStorage.setItem("user", JSON.stringify(user));
-    }
-  }
-
-  function clearAuthSession() {
-    localStorage.removeItem("mecaconnect_token");
-    localStorage.removeItem("token");
-    localStorage.removeItem("mecaconnect_user");
-    localStorage.removeItem("user");
-    sessionStorage.removeItem("mecaconnect_token");
-  }
-
-  function getAuthToken() {
-    return (
-      localStorage.getItem("mecaconnect_token") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("mecaconnect_token") ||
-      ""
-    ).trim();
-  }
-
-  function getSavedUser() {
-    const raw =
-      localStorage.getItem("mecaconnect_user") ||
-      localStorage.getItem("user") ||
-      "";
-    if (!raw) return null;
+const MecaSession = {
+  saveUser(user) {
+    localStorage.setItem("mecaconnect_user", JSON.stringify(user));
+  },
+  getUser() {
     try {
-      return JSON.parse(raw);
-    } catch (_) {
+      return JSON.parse(localStorage.getItem("mecaconnect_user"));
+    } catch {
       return null;
     }
+  },
+  clear() {
+    localStorage.removeItem("mecaconnect_user");
+  },
+  redirectByRole(role) {
+    if (role === "mechanic") {
+      window.location.href = "mecanicien.html";
+    } else if (role === "admin") {
+      window.location.href = "admin.html";
+    } else {
+      window.location.href = "chauffeur.html";
+    }
+  },
+};
+
+function showFeedback(el, type, message) {
+  if (!el) return;
+  el.className = `feedback ${type}`;
+  el.textContent = message;
+}
+
+function formatGnf(val) {
+  const num = Number(val || 0);
+  return `${num.toLocaleString("fr-FR")} GNF`;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const user = MecaSession.getUser();
+
+  // Menu mobile & effet de défilement de la barre de navigation
+  const menuToggle = document.getElementById("menuToggle");
+  const navbar = document.getElementById("navbar") || document.querySelector(".navbar");
+  if (menuToggle && navbar) {
+    menuToggle.addEventListener("click", () => {
+      navbar.classList.toggle("open");
+    });
   }
 
-  function formatGnf(amount) {
-    const num = Number(amount || 0);
-    return `${num.toLocaleString("fr-FR")} GNF`;
-  }
-
-  function escapeHtml(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  async function apiRequest(path, options = {}) {
-    const token = getAuthToken();
-    const headers = {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
+  if (navbar) {
+    const syncNavbarScroll = () => {
+      navbar.classList.toggle("scrolled", window.scrollY > 12);
     };
-    if (token && !headers.Authorization) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const res = await fetch(`${getApiBase()}${path}`, {
-      ...options,
-      headers,
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data };
+    syncNavbarScroll();
+    window.addEventListener("scroll", syncNavbarScroll, { passive: true });
   }
 
-  /* =========================================================================
-     1. INSCRIPTION PAR E-MAIL (SANS CHAMP DE CODE OTP)
-     ========================================================================= */
-  function initRegisterPage() {
-    const form =
-      document.getElementById("register-form") ||
-      document.getElementById("inscription-form");
-    if (!form) return;
-
-    const nomInput =
-      document.getElementById("nom") ||
-      document.getElementById("register-nom") ||
-      document.getElementById("full-name");
-    const phoneInput =
-      document.getElementById("telephone") ||
-      document.getElementById("register-telephone") ||
-      document.getElementById("phone");
-    const emailInput =
-      document.getElementById("email") ||
-      document.getElementById("register-email");
-    const roleSelect =
-      document.getElementById("role") ||
-      document.getElementById("register-role");
-    const villeInput =
-      document.getElementById("ville") ||
-      document.getElementById("register-ville");
-    const passwordInput =
-      document.getElementById("password") ||
-      document.getElementById("register-password");
-
-    const sendOtpBtn =
-      document.getElementById("send-otp-btn") ||
-      document.getElementById("btn-send-otp");
-    const submitBtn =
-      document.getElementById("register-submit-btn") ||
-      form.querySelector('button[type="submit"]');
-
-    const statusBox =
-      document.getElementById("otp-status") ||
-      document.getElementById("register-feedback") ||
-      document.getElementById("auth-feedback");
-
-    function setRegisterMessage(type, text) {
-      if (statusBox) {
-        statusBox.textContent = text;
-        statusBox.className = `alert visible ${type}`;
-        statusBox.style.display = "block";
-      } else {
-        alert(text);
-      }
-    }
-
-    function getTargetEmail() {
-      return emailInput ? emailInput.value.trim().toLowerCase() : "";
-    }
-
-    if (sendOtpBtn) {
-      sendOtpBtn.addEventListener("click", async () => {
-        const target = getTargetEmail();
-        if (!isValidEmailAddress(target)) {
-          setRegisterMessage("error", "Veuillez saisir une adresse e-mail valide.");
-          return;
-        }
-
-        sendOtpBtn.disabled = true;
-        const originalLabel = sendOtpBtn.textContent;
-        sendOtpBtn.textContent = "Envoi par e-mail...";
-
-        try {
-          const { ok, data } = await apiRequest("/auth/send-otp", {
-            method: "POST",
-            body: JSON.stringify({ channel: "email", target }),
-          });
-          if (!ok) {
-            setRegisterMessage(
-              "error",
-              data.error || "Impossible d'envoyer le code par e-mail."
-            );
-            return;
-          }
-          const extraDev = data.dev_code ? ` (Code dev : ${data.dev_code})` : "";
-          setRegisterMessage(
-            "success",
-            `${data.message || `Code envoyé à ${target}.`}${extraDev}`
-          );
-        } catch (err) {
-          setRegisterMessage(
-            "error",
-            `Erreur réseau lors de l'envoi par e-mail : ${err && err.message ? err.message : err}`
-          );
-        } finally {
-          sendOtpBtn.disabled = false;
-          sendOtpBtn.textContent = originalLabel;
-        }
-      });
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      const nom = nomInput ? nomInput.value.trim() : "";
-      const telephone = phoneInput ? normalizeGuineaPhone(phoneInput.value) : "";
-      const email = getTargetEmail();
-      const role = roleSelect ? roleSelect.value.trim().toLowerCase() : "chauffeur";
-      const ville = villeInput ? villeInput.value.trim() : "Conakry";
-      const password = passwordInput ? passwordInput.value : "";
-
-      if (submitBtn) {
-        submitBtn.disabled = true;
-      }
-
-      try {
-        const { ok, data } = await apiRequest("/auth/register", {
-          method: "POST",
-          body: JSON.stringify({
-            nom,
-            telephone,
-            email,
-            role,
-            ville,
-            password,
-            verification_channel: "email",
-          }),
-        });
-
-        if (!ok) {
-          setRegisterMessage(
-            "error",
-            data.error || "Erreur lors de la création du compte."
-          );
-          return;
-        }
-
-        saveAuthSession(data.token, data.user);
-        setRegisterMessage("success", data.message || "Compte créé avec succès.");
-      } catch (err) {
-        setRegisterMessage(
-          "error",
-          `Erreur réseau lors de l'inscription : ${err && err.message ? err.message : err}`
-        );
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-        }
-      }
-    });
+  // Mise à jour des actions de navigation selon l'état de session
+  const authNavActions = document.getElementById("authNavActions");
+  if (authNavActions && user) {
+    const dashboardHref =
+      user.role === "mechanic"
+        ? "mecanicien.html"
+        : user.role === "admin"
+        ? "admin.html"
+        : "chauffeur.html";
+    authNavActions.innerHTML = `
+      <a href="${dashboardHref}" class="btn btn-outline">Mon espace</a>
+      <button type="button" id="btnLogout" class="btn btn-primary">Déconnexion</button>
+    `;
   }
 
-  /* =========================================================================
-     2. CONNEXION
-     ========================================================================= */
-  function initLoginPage() {
-    const form =
-      document.getElementById("login-form") ||
-      document.getElementById("connexion-form");
-    if (!form) return;
-
-    const identifierInput =
-      document.getElementById("login-identifier") ||
-      document.getElementById("identifier") ||
-      document.getElementById("login-email") ||
-      document.getElementById("login-telephone");
-    const passwordInput =
-      document.getElementById("login-password") ||
-      document.getElementById("password");
-    const feedbackEl =
-      document.getElementById("login-feedback") ||
-      document.getElementById("auth-feedback");
-
-    function showLoginMessage(type, text) {
-      if (feedbackEl) {
-        feedbackEl.textContent = text;
-        feedbackEl.className = `alert visible ${type}`;
-        feedbackEl.style.display = "block";
-      } else {
-        alert(text);
-      }
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const identifier = identifierInput ? identifierInput.value.trim() : "";
-      const password = passwordInput ? passwordInput.value : "";
-
-      try {
-        const { ok, data } = await apiRequest("/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ identifier, password }),
-        });
-        if (!ok) {
-          showLoginMessage("error", data.error || "Connexion impossible.");
-          return;
-        }
-        saveAuthSession(data.token, data.user);
-        showLoginMessage("success", data.message || "Connexion réussie.");
-      } catch (err) {
-        showLoginMessage(
-          "error",
-          `Erreur réseau lors de la connexion : ${err && err.message ? err.message : err}`
-        );
-      }
+  // Déconnexion
+  document.querySelectorAll("#btnLogout").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      MecaSession.clear();
+      window.location.href = "connexion.html";
     });
+  });
+
+  // Bannière utilisateur si présente
+  const userBanner = document.getElementById("userBanner");
+  if (userBanner && user) {
+    userBanner.textContent = `Connecté en tant que ${user.full_name} (${user.role}) — ${user.phone}`;
   }
 
-  /* =========================================================================
-     3. PAIEMENT GNF (paiement.html) — CONFIRMATION DIRECTE SANS REDIRECTION
-     ========================================================================= */
-  function initPaymentPage() {
-    const form = document.getElementById("payment-form");
-    if (!form) return;
+  // Inscription (prend en charge les deux variantes de structure HTML)
+  const registerForm = document.getElementById("registerForm");
+  if (registerForm) {
+    const roleSelect = document.getElementById("roleSelect");
+    const roleInput = document.getElementById("roleInput");
+    const btnDriver = document.getElementById("btnRoleDriver");
+    const btnMechanic = document.getElementById("btnRoleMechanic");
+    const driverExtra = document.getElementById("driverExtra") || document.getElementById("driverFields");
+    const mechanicExtra = document.getElementById("mechanicExtra") || document.getElementById("mechanicFields");
+    const feedback = document.getElementById("registerFeedback");
 
-    const modeSelect = document.getElementById("mode-paiement");
-    const omBox = document.getElementById("om-options");
-    const omModeSelect = document.getElementById("om-validation-mode");
-    const promoContainer = document.getElementById("om-promo-container");
-    const promoInput = document.getElementById("om-promo-code");
-    const phoneInput = document.getElementById("telephone-paiement");
-    const amountInput = document.getElementById("montant-gnf");
-    const submitBtn = document.getElementById("submit-payment-btn");
-    const feedbackEl = document.getElementById("payment-feedback");
+    function applyRoleState(role) {
+      if (roleSelect) roleSelect.value = role;
+      if (roleInput) roleInput.value = role;
+      const isMech = role === "mechanic";
 
-    const savedUser = getSavedUser();
-    if (phoneInput && savedUser && savedUser.telephone && !phoneInput.value) {
-      phoneInput.value = savedUser.telephone;
-    }
+      if (btnDriver) btnDriver.classList.toggle("active", !isMech);
+      if (btnMechanic) btnMechanic.classList.toggle("active", isMech);
 
-    function syncPaymentUi() {
-      const mode = modeSelect ? modeSelect.value : "orange_money";
-      const isOm = mode === "orange_money";
-      if (omBox) {
-        omBox.classList.toggle("visible", isOm);
+      if (driverExtra) {
+        driverExtra.style.display = isMech ? "none" : "block";
+        driverExtra.classList.toggle("hidden", isMech);
       }
-      const omMode = omModeSelect ? omModeSelect.value : "direct";
-      if (promoContainer) {
-        promoContainer.classList.toggle("visible", isOm && omMode === "promo_code");
+      if (mechanicExtra) {
+        mechanicExtra.style.display = isMech ? "block" : "none";
+        mechanicExtra.classList.toggle("hidden", !isMech);
       }
     }
 
-    if (modeSelect) {
-      modeSelect.addEventListener("change", syncPaymentUi);
-    }
-    if (omModeSelect) {
-      omModeSelect.addEventListener("change", syncPaymentUi);
-    }
-    syncPaymentUi();
+    const params = new URLSearchParams(window.location.search);
+    const initialRole =
+      params.get("role") === "mecanicien" || params.get("role") === "mechanic"
+        ? "mechanic"
+        : roleSelect?.value || roleInput?.value || "driver";
+    applyRoleState(initialRole);
 
-    function showFeedback(type, message, paymentData, receiptNumber) {
-      if (!feedbackEl) return;
-      feedbackEl.className = `alert visible ${type}`;
-      feedbackEl.style.display = "block";
+    roleSelect?.addEventListener("change", () => applyRoleState(roleSelect.value));
+    btnDriver?.addEventListener("click", () => applyRoleState("driver"));
+    btnMechanic?.addEventListener("click", () => applyRoleState("mechanic"));
 
-      if (type === "error") {
-        feedbackEl.textContent = message;
-        return;
-      }
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const specialtyIds = Array.from(
+        document.querySelectorAll(
+          '#specialtiesList input[type="checkbox"]:checked, #specialtiesContainer input[type="checkbox"]:checked'
+        )
+      ).map((cb) => Number(cb.value));
 
-      const p = paymentData || {};
-      const ref = receiptNumber || p.receipt_number || p.id || "—";
-      feedbackEl.innerHTML = `
-        <div><strong>${escapeHtml(message || "Paiement confirmé.")}</strong></div>
-        <div class="receipt">
-          <div><strong>Référence :</strong> ${escapeHtml(ref)}</div>
-          <div><strong>Montant :</strong> ${escapeHtml(formatGnf(p.montant_gnf))}</div>
-          <div><strong>Mode :</strong> ${escapeHtml(p.mode_paiement || "orange_money")}</div>
-          <div><strong>Téléphone :</strong> ${escapeHtml(p.telephone || "—")}</div>
-          <div><strong>Statut :</strong> ${escapeHtml(p.statut || "confirme")}</div>
-        </div>
-      `;
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      const token = getAuthToken();
-      if (!token) {
-        showFeedback(
-          "error",
-          "Vous devez être connecté pour effectuer un paiement. Ouvrez la page de connexion ou d'inscription."
-        );
-        return;
-      }
-
-      const montantGnf = Number(amountInput ? amountInput.value : 0);
-      const modePaiement = modeSelect ? modeSelect.value : "orange_money";
-      const telephone = phoneInput ? normalizeGuineaPhone(phoneInput.value) : "";
-      const omValidationMode = omModeSelect ? omModeSelect.value : "direct";
-      const omPromoCode = promoInput ? promoInput.value.trim() : "";
+      const selectedRole = roleInput ? roleInput.value : roleSelect ? roleSelect.value : "driver";
 
       const payload = {
-        montant_gnf: montantGnf,
-        mode_paiement: modePaiement,
-        telephone,
-        om_validation_mode: modePaiement === "orange_money" ? omValidationMode : null,
-        om_promo_code:
-          modePaiement === "orange_money" && omValidationMode === "promo_code"
-            ? omPromoCode
-            : null,
+        role: selectedRole,
+        full_name: document.getElementById("fullName").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        email: document.getElementById("email").value.trim() || null,
+        password: document.getElementById("password").value,
+        address: document.getElementById("address")?.value.trim() || null,
+        business_name: document.getElementById("businessName")?.value.trim() || null,
+        license_number: document.getElementById("licenseNumber")?.value.trim() || null,
+        specialty_ids: specialtyIds,
       };
 
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Validation en cours...";
-      }
-
       try {
-        const { ok, status, data } = await apiRequest("/payments", {
+        const res = await fetch(`${API_BASE_URL}/auth/register`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-
-        if (!ok) {
-          showFeedback(
-            "error",
-            data.error ||
-              `Erreur lors de l'enregistrement du paiement (code ${status}).`
-          );
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(feedback, "error", data.error || "Erreur inscription.");
           return;
         }
-
-        showFeedback("success", data.message, data.payment, data.receipt_number);
-      } catch (err) {
-        showFeedback(
-          "error",
-          `Impossible de contacter l'API MécaConnect : ${err && err.message ? err.message : err}`
-        );
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Confirmer le paiement";
-        }
+        MecaSession.saveUser(data.user);
+        showFeedback(feedback, "success", "Compte créé ! Redirection...");
+        setTimeout(() => MecaSession.redirectByRole(data.user.role), 800);
+      } catch {
+        showFeedback(feedback, "error", "Backend inaccessible sur http://localhost:5000.");
       }
     });
   }
 
-  /* =========================================================================
-     4. INTERVENTIONS (optionnel si présent sur la page)
-     ========================================================================= */
-  function initInterventionPage() {
-    const form = document.getElementById("intervention-form");
-    if (!form) return;
+  // Connexion
+  const loginForm = document.getElementById("loginForm");
+  if (loginForm) {
+    const feedback = document.getElementById("loginFeedback");
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        identifier: document.getElementById("identifier").value.trim(),
+        password: document.getElementById("loginPassword").value,
+      };
 
-    const feedbackEl = document.getElementById("intervention-feedback");
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      const token = getAuthToken();
-      if (!token) {
-        if (feedbackEl) {
-          feedbackEl.textContent =
-            "Veuillez vous connecter avant de demander une intervention.";
-          feedbackEl.className = "alert visible error";
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(feedback, "error", data.error || "Identifiants invalides.");
+          return;
         }
+        MecaSession.saveUser(data.user);
+        showFeedback(feedback, "success", "Connexion réussie ! Redirection...");
+        setTimeout(() => MecaSession.redirectByRole(data.user.role), 700);
+      } catch {
+        showFeedback(feedback, "error", "Backend inaccessible sur http://localhost:5000.");
+      }
+    });
+  }
+
+  // Géolocalisation & demande de dépannage
+  const btnLocate = document.getElementById("btnLocate");
+  const latInput = document.getElementById("latitude");
+  const lngInput = document.getElementById("longitude");
+  const gpsStatus = document.getElementById("gpsStatus");
+
+  if (btnLocate && latInput && lngInput) {
+    btnLocate.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        if (gpsStatus) gpsStatus.textContent = "Géolocalisation non supportée.";
+        return;
+      }
+      if (gpsStatus) gpsStatus.textContent = "Recherche de la position...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          latInput.value = pos.coords.latitude.toFixed(6);
+          lngInput.value = pos.coords.longitude.toFixed(6);
+          if (gpsStatus) {
+            gpsStatus.textContent = `Position détectée (±${Math.round(pos.coords.accuracy)} m)`;
+          }
+        },
+        () => {
+          if (gpsStatus) {
+            gpsStatus.textContent = "Position refusée ou indisponible, saisissez manuellement.";
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+  }
+
+  const breakdownForm = document.getElementById("breakdownForm");
+  if (breakdownForm) {
+    const feedback = document.getElementById("breakdownFeedback");
+    breakdownForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!user || user.role !== "driver") {
+        showFeedback(feedback, "error", "Connectez-vous d'abord avec un compte chauffeur.");
         return;
       }
 
-      const typePanne = (
-        document.getElementById("type-panne")?.value || "Panne mécanique"
-      ).trim();
-      const localisation = (
-        document.getElementById("localisation")?.value || "Conakry"
-      ).trim();
-      const description = (
-        document.getElementById("description")?.value || ""
-      ).trim();
-      const montantGnf = Number(
-        document.getElementById("montant-intervention")?.value || 150000
-      );
+      const formData = new FormData();
+      formData.append("driver_id", user.id);
+      formData.append("vehicle_type", document.getElementById("vehicleType").value);
+      formData.append("brand", document.getElementById("brand").value.trim());
+      formData.append("model", document.getElementById("model").value.trim());
+      formData.append("license_plate", document.getElementById("licensePlate").value.trim());
+      formData.append("breakdown_type", document.getElementById("breakdownType").value);
+      formData.append("urgency_level", document.getElementById("urgencyLevel").value);
+      formData.append("description", document.getElementById("description").value.trim());
+      formData.append("latitude", latInput.value);
+      formData.append("longitude", lngInput.value);
+      formData.append("phone", document.getElementById("phone").value.trim());
+
+      const photoFile = document.getElementById("photo")?.files?.[0];
+      if (photoFile) {
+        formData.append("photo", photoFile);
+      }
 
       try {
-        const { ok, data } = await apiRequest("/interventions", {
+        const res = await fetch(`${API_BASE_URL}/breakdowns`, {
           method: "POST",
-          body: JSON.stringify({
-            type_panne: typePanne,
-            localisation,
-            description,
-            montant_gnf: montantGnf,
-          }),
+          body: formData,
         });
-        if (feedbackEl) {
-          feedbackEl.textContent = ok
-            ? data.message || "Demande d'intervention enregistrée."
-            : data.error || "Erreur lors de la création de l'intervention.";
-          feedbackEl.className = `alert visible ${ok ? "success" : "error"}`;
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(feedback, "error", data.error || "Erreur lors de l'envoi.");
+          return;
         }
-      } catch (err) {
-        if (feedbackEl) {
-          feedbackEl.textContent = `Erreur réseau : ${err && err.message ? err.message : err}`;
-          feedbackEl.className = "alert visible error";
-        }
+        const propId = data.proposed_intervention?.id;
+        showFeedback(
+          feedback,
+          "success",
+          `Demande #${data.request.id} envoyée ! Mécaniciens trouvés : ${data.candidates.length}${propId ? ` — Proposition #${propId} envoyée.` : "."}`
+        );
+      } catch {
+        showFeedback(feedback, "error", "Impossible de joindre le backend.");
       }
     });
   }
 
-  window.MecaConnectApp = {
-    getApiBase,
-    normalizeGuineaPhone,
-    isValidGuineaPhone,
-    isValidEmailAddress,
-    saveAuthSession,
-    clearAuthSession,
-    getAuthToken,
-    getSavedUser,
-    formatGnf,
-    apiRequest,
-  };
+  // Réponse mécanicien
+  const btnAccept = document.getElementById("btnAcceptIntervention");
+  const btnRefuse = document.getElementById("btnRefuseIntervention");
+  const mechFeedback = document.getElementById("mechanicFeedback");
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initRegisterPage();
-    initLoginPage();
-    initPaymentPage();
-    initInterventionPage();
-  });
-})();
+  async function sendInterventionResponse(action) {
+    const interId = document.getElementById("interventionIdInput")?.value;
+    if (!interId) {
+      showFeedback(mechFeedback, "error", "Saisissez l'ID de l'intervention.");
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/interventions/${interId}/respond`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechFeedback, "error", data.error || "Erreur.");
+        return;
+      }
+      showFeedback(
+        mechFeedback,
+        "success",
+        action === "accept"
+          ? `Intervention #${interId} acceptée.`
+          : `Intervention #${interId} refusée. ${data.next_intervention ? `Nouvelle proposition #${data.next_intervention.id} envoyée.` : "Aucun autre mécanicien disponible."}`
+      );
+    } catch {
+      showFeedback(mechFeedback, "error", "Backend inaccessible.");
+    }
+  }
+
+  btnAccept?.addEventListener("click", () => sendInterventionResponse("accept"));
+  btnRefuse?.addEventListener("click", () => sendInterventionResponse("refuse"));
+
+  // Paiement & calcul commission
+  const paymentForm = document.getElementById("paymentForm");
+  if (paymentForm) {
+    const payFeedback = document.getElementById("paymentFeedback");
+    paymentForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        intervention_id: Number(document.getElementById("payInterventionId").value),
+        amount_gnf: Number(document.getElementById("payAmountGnf").value),
+        payment_method: document.getElementById("payMethod").value,
+      };
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/payments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(payFeedback, "error", data.error || "Erreur paiement.");
+          return;
+        }
+        const p = data.payment;
+        showFeedback(
+          payFeedback,
+          "success",
+          `Payé : ${formatGnf(p.amount_gnf)} | Commission (${p.commission_rate}%) : ${formatGnf(p.commission_gnf)} | Revenu mécanicien : ${formatGnf(p.mechanic_earning_gnf)}`
+        );
+      } catch {
+        showFeedback(payFeedback, "error", "Backend inaccessible.");
+      }
+    });
+  }
+
+  // Configuration commission admin
+  const commissionForm = document.getElementById("commissionForm");
+  if (commissionForm) {
+    const rateInput = document.getElementById("commissionRate");
+    const adminFeedback = document.getElementById("adminFeedback");
+
+    fetch(`${API_BASE_URL}/admin/commission`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.commission_rate_percent !== undefined && rateInput) {
+          rateInput.value = d.commission_rate_percent;
+        }
+      })
+      .catch(() => {});
+
+    commissionForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch(`${API_BASE_URL}/admin/commission`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ commission_rate_percent: Number(rateInput.value) }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(adminFeedback, "error", data.error || "Erreur.");
+          return;
+        }
+        showFeedback(adminFeedback, "success", `Taux enregistré : ${data.commission_rate_percent} %.`);
+      } catch {
+        showFeedback(adminFeedback, "error", "Backend inaccessible.");
+      }
+    });
+  }
+
+  // Notifications
+  const notifTargets = [
+    document.getElementById("notificationsList"),
+    document.getElementById("notificationsPageList"),
+  ].filter(Boolean);
+
+  if (notifTargets.length && user) {
+    fetch(`${API_BASE_URL}/notifications/${user.id}`)
+      .then((r) => r.json())
+      .then((data) => {
+        const items = data.notifications || [];
+        notifTargets.forEach((ul) => {
+          ul.innerHTML = items.length
+            ? items
+                .map(
+                  (n) =>
+                    `<li style="padding: 0.7rem 0; border-bottom: 1px solid var(--gris-bordure);"><strong>${n.title}</strong> — ${n.message}</li>`
+                )
+                .join("")
+            : "<li>Aucune notification pour le moment.</li>";
+        });
+      })
+      .catch(() => {});
+  }
+
+  // Profil
+  const profileDetails = document.getElementById("profileDetails");
+  if (profileDetails) {
+    profileDetails.innerHTML = user
+      ? `<p><strong>Nom :</strong> ${user.full_name}</p><p><strong>Téléphone :</strong> ${user.phone}</p><p><strong>Email :</strong> ${user.email || "Non renseigné"}</p><p><strong>Rôle :</strong> ${user.role}</p>`
+      : "<p>Aucun utilisateur connecté.</p>";
+  }
+
+  // Formulaire contact
+  const contactForm = document.getElementById("contactForm");
+  if (contactForm) {
+    const contactFeedback = document.getElementById("contactFeedback");
+    contactForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      showFeedback(contactFeedback, "success", "Message enregistré. L'équipe MECACONNECT vous répondra rapidement.");
+      contactForm.reset();
+    });
+  }
+});

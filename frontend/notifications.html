@@ -1,63 +1,25 @@
+<!-- frontend/notifications.html -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Notifications — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notifications — MECACONNECT</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
-
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="demande.html" class="sub-nav-link">🚨 Demande SOS</a>
-        <a href="mecanicien.html" class="sub-nav-link">🛠️ Missions</a>
-        <a href="notifications.html" class="sub-nav-link active">🔔 Notifications</a>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+      <div class="nav-actions"><a href="index.html" class="btn btn-outline">Accueil</a></div>
     </div>
-
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item active">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
-
-        <main class="main-content">
-            <section class="card">
-                <div class="page-header">
-                    <div>
-                        <h1>🔔 Centre de notifications</h1>
-                        <p class="kyc-hint">Alertes d'intervention, confirmations de paiement GNF et mises à jour de compte.</p>
-                    </div>
-                    <button type="button" id="clearNotificationsBtn" class="btn-secondary">Marquer tout comme lu</button>
-                </div>
-
-                <div id="notificationsList">
-                    <p class="kyc-hint">Chargement des notifications...</p>
-                </div>
-            </section>
-        </main>
+  </header>
+  <main class="container" style="padding: 2rem 0;">
+    <div class="panel-box" style="max-width: 720px; margin: 0 auto;">
+      <h1>Notifications</h1>
+      <ul id="notificationsPageList" style="list-style: none; margin-top: 1rem;"></ul>
     </div>
-
-    <script src="app.js"></script>
+  </main>
+  <script src="app.js"></script>
 </body>
 </html>

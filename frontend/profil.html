@@ -1,50 +1,25 @@
+<!-- frontend/profil.html -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MécaConnect Guinée — Mon Profil</title>
+  <title>Profil — MECACONNECT</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <header class="topbar">
-    <a href="index.html" class="brand-wrap">
-      <img src="images/logo.jpg" alt="Logo MécaConnect" class="brand-logo" />
-      <div>
-        <span class="brand-title">MécaConnect</span>
-        <span class="badge-gn">Guinée (+224)</span>
-      </div>
-    </a>
-    <div class="topbar-right">
-      <span id="userGreeting" class="user-greeting">Bonjour, <strong>Membre</strong></span>
-      <button type="button" id="mobileMenuToggle" class="menu-toggle-btn" aria-label="Ouvrir le menu" aria-expanded="false">
-        <span class="bar"></span><span class="bar"></span><span class="bar"></span>
-      </button>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+      <div class="nav-actions"><a href="index.html" class="btn btn-outline">Accueil</a></div>
     </div>
   </header>
-
-  <nav class="main-nav" id="mainNav">
-    <a href="index.html" class="nav-link">Accueil</a>
-    <a href="chauffeur.html" class="nav-link" data-role-only="chauffeur">Espace Chauffeur</a>
-    <a href="mecanicien.html" class="nav-link" data-role-only="mecanicien">Espace Mécanicien</a>
-    <a href="paiement.html" class="nav-link" data-role-only="chauffeur,mecanicien,admin">Paiement GNF</a>
-    <a href="profil.html" class="nav-link active">Mon Profil</a>
-    <div class="nav-auth-group">
-      <button type="button" id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
+  <main class="container" style="padding: 2rem 0;">
+    <div class="panel-box" style="max-width: 600px; margin: 0 auto;">
+      <h1>Mon profil</h1>
+      <div id="profileDetails" style="margin-top: 1rem;"></div>
     </div>
-  </nav>
-
-  <main class="container">
-    <section class="card" style="max-width:540px;margin:0 auto;">
-      <h1>Mon Profil</h1>
-      <p><strong>Nom :</strong> <span id="profileName">-</span></p>
-      <p><strong>Rôle :</strong> <span id="profileRole">-</span></p>
-      <p><strong>Téléphone :</strong> <span id="profilePhone">-</span></p>
-      <p><strong>Adresse e-mail :</strong> <span id="profileEmail">-</span></p>
-      <p><strong>Ville :</strong> <span id="profileCity">-</span></p>
-    </section>
   </main>
-
   <script src="app.js"></script>
 </body>
 </html>

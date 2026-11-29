@@ -1,102 +1,428 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Demande SOS — MécaConnect Guinée</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demander un dépannage — MECACONNECT</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .demande-wrapper {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    .demande-card {
+      background: var(--blanc);
+      border: 1px solid var(--gris-bordure);
+      border-radius: var(--rayon);
+      padding: 2rem;
+      box-shadow: var(--ombre);
+      animation: fadeInUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .demande-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--gris-bordure);
+    }
+
+    .demande-top h1 {
+      color: var(--bleu-fonce);
+      font-size: 1.85rem;
+      line-height: 1.2;
+      margin-top: 0.35rem;
+    }
+
+    .demande-slogan {
+      color: var(--texte-secondaire);
+      font-size: 0.95rem;
+      margin-top: 0.25rem;
+    }
+
+    .step-pill {
+      background: #fff3e8;
+      color: var(--orange);
+      border: 1px solid #ffd5b3;
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .section-block-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--bleu-fonce);
+      margin: 0.5rem 0 0.9rem;
+      padding-bottom: 0.35rem;
+      border-bottom: 1px dashed var(--gris-bordure);
+      grid-column: 1 / -1;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1rem;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 0.95rem;
+    }
+
+    .field-group.full {
+      grid-column: 1 / -1;
+    }
+
+    .field-group label {
+      font-weight: 600;
+      color: var(--bleu-fonce);
+      margin-bottom: 0.4rem;
+      font-size: 0.92rem;
+    }
+
+    .field-group input,
+    .field-group select,
+    .field-group textarea {
+      width: 100%;
+      padding: 0.72rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: var(--blanc);
+      color: var(--texte-principal);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .field-group textarea {
+      min-height: 95px;
+      resize: vertical;
+    }
+
+    .field-group input:focus,
+    .field-group select:focus,
+    .field-group textarea:focus {
+      outline: none;
+      border-color: var(--orange);
+      box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.14);
+    }
+
+    .file-drop-zone {
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      background: #f8fafc;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .file-drop-zone:hover {
+      border-color: var(--orange);
+      background: #fffaf5;
+    }
+
+    .photo-preview {
+      display: none;
+      margin-top: 0.75rem;
+      max-width: 240px;
+      max-height: 150px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--gris-bordure);
+    }
+
+    .photo-preview.visible {
+      display: block;
+    }
+
+    .gps-panel {
+      background: var(--gris-clair);
+      border: 1px solid var(--gris-bordure);
+      border-radius: 8px;
+      padding: 0.9rem;
+    }
+
+    .gps-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .gps-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+      color: var(--texte-secondaire);
+    }
+
+    .gps-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94a3b8;
+      display: inline-block;
+    }
+
+    .gps-dot.ok {
+      background: #10b981;
+    }
+
+    .coords-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.75rem;
+    }
+
+    .submit-bar {
+      margin-top: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .btn-submit-full {
+      width: 100%;
+      padding: 0.9rem 1.25rem;
+      font-size: 1rem;
+    }
+
+    .feedback {
+      margin-top: 0.5rem;
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      font-weight: 500;
+      display: none;
+    }
+
+    .feedback.success {
+      display: block;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .feedback.error {
+      display: block;
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    @media (max-width: 720px) {
+      .demande-card {
+        padding: 1.35rem;
+      }
+
+      .form-grid-2,
+      .coords-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
-<body class="demande-page">
-    <header class="topbar topbar-light">
-        <div class="topbar-brand">
-            <a href="index.html" class="logo">🔧 <span>MécaConnect</span> <small>Chauffeurs &amp; Mécaniciens connectés</small></a>
-        </div>
-        <div class="topbar-actions">
-            <span class="gn-pill">🇬🇳 GN</span>
-            <span id="apiStatusBadge" class="api-badge">Vérification API...</span>
-            <span class="user-greeting">Bonjour, <strong data-user-name>Invité</strong></span>
-            <a href="notifications.html" class="btn-notif">🔔 Notifications <span class="notif-badge" data-notif-badge>0</span></a>
-            <button type="button" id="logoutBtn" class="btn-logout hidden" data-auth-logout>Déconnexion</button>
-        </div>
-    </header>
+<body class="section-gris">
+  <header class="navbar">
+    <div class="container nav-content" id="navbar">
+      <a href="index.html" class="logo">
+        <img src="images/logo.jpg" alt="Logo MECACONNECT" class="logo-img" />
+        <span>MECA<span>CONNECT</span></span>
+      </a>
 
-    <div class="sub-nav-bar">
-        <a href="index.html" class="sub-nav-link">🏠 Accueil</a>
-        <a href="demande.html" class="sub-nav-link active">🚨 Demande SOS</a>
-        <a href="mecanicien.html" class="sub-nav-link">🛠️ Missions</a>
-        <a href="paiement.html" class="sub-nav-link">💳 Paiements GNF</a>
+      <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="demande.html" class="active">Demander un dépannage</a></li>
+          <li><a href="chauffeur.html">Espace chauffeur</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="chauffeur.html" class="btn btn-outline">Espace chauffeur</a>
+      </div>
     </div>
+  </header>
 
-    <div class="app-layout">
-        <aside class="sidebar">
-            <nav class="sidebar-nav" aria-label="Menu principal">
-                <a href="index.html" class="nav-item">🏠 <span>Accueil</span></a>
-                <a href="chauffeur.html" class="nav-item">🚗 <span>Chauffeur</span></a>
-                <a href="mecanicien.html" class="nav-item">🛠️ <span>Mécanicien</span></a>
-                <a href="demande.html" class="nav-item active">🚨 <span>Demande</span></a>
-                <a href="paiement.html" class="nav-item">💳 <span>Paiement</span></a>
-                <a href="notifications.html" class="nav-item">🔔 <span>Notifications</span></a>
-                <a href="profil.html" class="nav-item">👤 <span>Profil</span></a>
-                <a href="admin.html" class="nav-item">🛡️ <span>Administration</span></a>
-            </nav>
-        </aside>
+  <main class="container" style="padding: 2rem 0 3rem;">
+    <div class="demande-wrapper">
+      <div class="demande-card">
+        <div class="demande-top">
+          <div>
+            <span class="badge">Signalement de panne</span>
+            <h1>Demander un dépannage</h1>
+            <p class="demande-slogan">« Votre panne, notre solution ! »</p>
+          </div>
+          <span class="step-pill">Recherche auto à proximité</span>
+        </div>
 
-        <main class="main-content">
-            <section class="form-card">
-                <div class="page-header">
-                    <div>
-                        <h1>🚨 Nouvelle demande d'intervention (SOS)</h1>
-                        <p class="kyc-hint">Signalez une panne en Guinée et proposez un tarif estimatif en GNF.</p>
-                    </div>
-                    <span class="status-badge">Urgence 24/7</span>
+        <form id="breakdownForm">
+          <div class="form-grid-2">
+            <div class="section-block-title">1. Informations du véhicule</div>
+
+            <div class="field-group">
+              <label for="vehicleType">1. Type de véhicule *</label>
+              <select id="vehicleType" name="vehicle_type" required>
+                <option value="">Choisir...</option>
+                <option value="Berline">Berline</option>
+                <option value="SUV / 4x4">SUV / 4x4</option>
+                <option value="Utilitaire">Utilitaire / Camionnette</option>
+                <option value="Moto / Tricycle">Moto / Tricycle</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="brand">2. Marque *</label>
+              <input type="text" id="brand" name="brand" placeholder="Ex. Toyota" required />
+            </div>
+
+            <div class="field-group">
+              <label for="model">3. Modèle *</label>
+              <input type="text" id="model" name="model" placeholder="Ex. Corolla" required />
+            </div>
+
+            <div class="field-group">
+              <label for="licensePlate">4. Immatriculation *</label>
+              <input type="text" id="licensePlate" name="license_plate" placeholder="Ex. RC-1234-A" required />
+            </div>
+
+            <div class="section-block-title">2. Détails de la panne &amp; urgence</div>
+
+            <div class="field-group">
+              <label for="breakdownType">5. Type de panne *</label>
+              <select id="breakdownType" name="breakdown_type" required>
+                <option value="">Choisir...</option>
+                <option value="Problème de moteur">Problème de moteur</option>
+                <option value="Batterie déchargée">Batterie déchargée</option>
+                <option value="Pneu crevé">Pneu crevé</option>
+                <option value="Problème de freinage">Problème de freinage</option>
+                <option value="Panne électrique">Panne électrique</option>
+                <option value="Problème de démarrage">Problème de démarrage</option>
+                <option value="Surchauffe du moteur">Surchauffe du moteur</option>
+                <option value="Autre problème">Autre problème</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="urgencyLevel">10. Niveau d'urgence *</label>
+              <select id="urgencyLevel" name="urgency_level" required>
+                <option value="faible">Faible</option>
+                <option value="moyen" selected>Moyen</option>
+                <option value="urgent">Urgent</option>
+                <option value="critique">Critique (zone dangereuse)</option>
+              </select>
+            </div>
+
+            <div class="field-group full">
+              <label for="description">6. Description du problème *</label>
+              <textarea
+                id="description"
+                name="description"
+                rows="3"
+                placeholder="Décrivez brièvement les symptômes (bruit, voyant allumé, fumée, démarrage impossible...)"
+                required
+              ></textarea>
+            </div>
+
+            <div class="field-group full">
+              <label for="photo">7. Photos éventuelles du problème</label>
+              <div class="file-drop-zone">
+                <input type="file" id="photo" name="photo" accept="image/*" />
+                <img id="photoPreview" class="photo-preview" alt="Aperçu de la photo de panne" />
+              </div>
+            </div>
+
+            <div class="section-block-title">3. Localisation &amp; contact</div>
+
+            <div class="field-group full">
+              <label>8. Position géographique *</label>
+              <div class="gps-panel">
+                <div class="gps-toolbar">
+                  <button type="button" id="btnLocate" class="btn btn-secondary">
+                    📍 Récupérer ma position
+                  </button>
+                  <div class="gps-meta">
+                    <span id="gpsDot" class="gps-dot"></span>
+                    <span id="gpsStatus">Non récupérée</span>
+                  </div>
                 </div>
+                <div class="coords-grid">
+                  <input type="number" step="any" id="latitude" name="latitude" placeholder="Latitude (ex. 11.3182)" required />
+                  <input type="number" step="any" id="longitude" name="longitude" placeholder="Longitude (ex. -12.2833)" required />
+                </div>
+              </div>
+            </div>
 
-                <form id="breakdownForm" novalidate>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="typePanne">Type de panne *</label>
-                            <select id="typePanne" name="type_panne" required>
-                                <option value="Panne batterie / démarrage">🔋 Panne batterie / démarrage</option>
-                                <option value="Crevaison / changement de roue">🛞 Crevaison / changement de roue</option>
-                                <option value="Surchauffe moteur / radiateur">🌡️ Surchauffe moteur / radiateur</option>
-                                <option value="Freinage / embrayage / boîte">🛑 Freinage / embrayage / boîte</option>
-                                <option value="Diagnostic électrique">⚡ Diagnostic électrique</option>
-                            </select>
-                        </div>
+            <div class="field-group full">
+              <label for="phone">9. Numéro de téléphone *</label>
+              <input type="tel" id="phone" name="phone" placeholder="Ex. +224 6XX XX XX XX" required />
+            </div>
+          </div>
 
-                        <div class="form-group">
-                            <label for="localisation">Ville &amp; quartier *</label>
-                            <input type="text" id="localisation" name="localisation" placeholder="Ex. Labé — Daka ou Conakry — Kipé" required />
-                        </div>
-
-                        <div class="form-group">
-                            <label for="amountGnf">Tarif estimé (GNF) *</label>
-                            <input type="number" id="amountGnf" name="montant_gnf" value="150000" min="10000" step="5000" required />
-                            <span id="formattedAmount" class="kyc-hint">Montant formaté : 150 000 GNF</span>
-                        </div>
-                    </div>
-
-                    <div class="form-group" style="margin-top: 14px;">
-                        <label for="descriptionPanne">Description du problème</label>
-                        <textarea id="descriptionPanne" name="description" rows="3" placeholder="Décrivez brièvement la panne..."></textarea>
-                    </div>
-
-                    <div class="hero-actions">
-                        <button type="submit" class="btn-primary">🚨 Envoyer la demande</button>
-                        <button type="reset" class="btn-secondary">Réinitialiser</button>
-                    </div>
-
-                    <div id="driverStatus" class="status-box hidden"></div>
-                </form>
-            </section>
-
-            <section class="card">
-                <h2>📋 Mes demandes</h2>
-                <div id="driverRequestsList"></div>
-            </section>
-        </main>
+          <div class="submit-bar">
+            <button type="submit" class="btn btn-primary btn-submit-full">
+              Envoyer la demande et rechercher un mécanicien
+            </button>
+            <div id="breakdownFeedback" class="feedback"></div>
+          </div>
+        </form>
+      </div>
     </div>
+  </main>
 
-    <script src="app.js"></script>
+  <script src="app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const photoInput = document.getElementById("photo");
+      const photoPreview = document.getElementById("photoPreview");
+      const gpsDot = document.getElementById("gpsDot");
+      const latInput = document.getElementById("latitude");
+      const lngInput = document.getElementById("longitude");
+
+      if (photoInput && photoPreview) {
+        photoInput.addEventListener("change", () => {
+          const file = photoInput.files && photoInput.files[0];
+          if (!file) {
+            photoPreview.src = "";
+            photoPreview.classList.remove("visible");
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            photoPreview.src = ev.target.result;
+            photoPreview.classList.add("visible");
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      const syncGpsDot = () => {
+        if (!gpsDot) return;
+        const hasCoords = Boolean(latInput?.value && lngInput?.value);
+        gpsDot.classList.toggle("ok", hasCoords);
+      };
+
+      latInput?.addEventListener("input", syncGpsDot);
+      lngInput?.addEventListener("input", syncGpsDot);
+      document.getElementById("btnLocate")?.addEventListener("click", () => {
+        setTimeout(syncGpsDot, 1200);
+      });
+    });
+  </script>
 </body>
 </html>
