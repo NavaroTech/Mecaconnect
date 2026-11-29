@@ -218,6 +218,68 @@ def login():
     }), 200
 
 
+@app.put("/api/mechanics/<int:user_id>/location")
+def update_mechanic_location(user_id):
+    data = request.get_json(silent=True) or {}
+    lat = data.get("latitude")
+    lng = data.get("longitude")
+    is_available = data.get("is_available")
+
+    if lat is None or lng is None:
+        return jsonify({"error": "latitude et longitude sont requises."}), 400
+
+    try:
+        lat_val = float(lat)
+        lng_val = float(lng)
+    except (ValueError, TypeError):
+        return jsonify({"error": "latitude et longitude doivent être numériques."}), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                if is_available is None:
+                    cur.execute(
+                        """
+                        UPDATE mechanics
+                        SET latitude = %s,
+                            longitude = %s,
+                            location = ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE user_id = %s
+                        RETURNING user_id, latitude, longitude, is_available, is_verified;
+                        """,
+                        (lat_val, lng_val, lng_val, lat_val, user_id),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        UPDATE mechanics
+                        SET latitude = %s,
+                            longitude = %s,
+                            location = ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
+                            is_available = %s,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE user_id = %s
+                        RETURNING user_id, latitude, longitude, is_available, is_verified;
+                        """,
+                        (lat_val, lng_val, lng_val, lat_val, bool(is_available), user_id),
+                    )
+                updated = cur.fetchone()
+                if not updated:
+                    return jsonify({"error": "Profil mécanicien introuvable."}), 404
+
+        return jsonify({"message": "Position mise à jour.", "mechanic": updated}), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur mise à jour position : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
 def find_ranked_mechanics(cur, breakdown_type, lat, lng, exclude_mechanic_ids=None):
     exclude_mechanic_ids = exclude_mechanic_ids or []
     preferred_specialty = BREAKDOWN_TO_SPECIALTY.get(breakdown_type, "Mécanique générale")

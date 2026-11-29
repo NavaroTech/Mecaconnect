@@ -85,7 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
     userBanner.textContent = `Connecté en tant que ${user.full_name} (${user.role}) — ${user.phone}`;
   }
 
-  // Inscription (prend en charge les deux variantes de structure HTML)
+  // Inscription (prend en charge les deux variantes de structure HTML + GPS mécanicien)
   const registerForm = document.getElementById("registerForm");
   if (registerForm) {
     const roleSelect = document.getElementById("roleSelect");
@@ -95,6 +95,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const driverExtra = document.getElementById("driverExtra") || document.getElementById("driverFields");
     const mechanicExtra = document.getElementById("mechanicExtra") || document.getElementById("mechanicFields");
     const feedback = document.getElementById("registerFeedback");
+
+    let mechanicCoords = { latitude: null, longitude: null };
+
+    function captureMechanicLocation() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          mechanicCoords.latitude = Number(pos.coords.latitude.toFixed(6));
+          mechanicCoords.longitude = Number(pos.coords.longitude.toFixed(6));
+        },
+        () => {
+          // Localisation refusée ou indisponible : reste null sans bloquer l'inscription
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
 
     function applyRoleState(role) {
       if (roleSelect) roleSelect.value = role;
@@ -111,6 +127,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (mechanicExtra) {
         mechanicExtra.style.display = isMech ? "block" : "none";
         mechanicExtra.classList.toggle("hidden", !isMech);
+      }
+      if (isMech) {
+        captureMechanicLocation();
       }
     }
 
@@ -145,6 +164,8 @@ document.addEventListener("DOMContentLoaded", () => {
         business_name: document.getElementById("businessName")?.value.trim() || null,
         license_number: document.getElementById("licenseNumber")?.value.trim() || null,
         specialty_ids: specialtyIds,
+        latitude: selectedRole === "mechanic" ? mechanicCoords.latitude : null,
+        longitude: selectedRole === "mechanic" ? mechanicCoords.longitude : null,
       };
 
       try {
