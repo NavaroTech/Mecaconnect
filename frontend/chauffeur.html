@@ -8,19 +8,39 @@
 </head>
 <body class="section-gris">
   <header class="navbar">
-    <div class="container nav-content">
-      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+    <div class="container nav-content" id="navbar">
+      <a href="index.html" class="logo">
+        <img src="images/logo.jpg" alt="Logo MECACONNECT" class="logo-img" />
+        <span>MECA<span>CONNECT</span></span>
+      </a>
+
+      <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="chauffeur.html" class="active">Espace Chauffeur</a></li>
+          <li><a href="demande.html">Demander un dépannage</a></li>
+          <li><a href="paiement.html">Paiement</a></li>
+          <li><a href="notifications.html">Notifications</a></li>
+          <li><a href="profil.html">Profil</a></li>
+        </ul>
+      </nav>
+
       <div class="nav-actions">
         <a href="demande.html" class="btn btn-primary">Demander un dépannage</a>
         <a href="paiement.html" class="btn btn-outline">Paiement</a>
+        <button type="button" id="btnRefreshDriver" class="btn btn-outline">Actualiser</button>
         <button type="button" id="btnLogout" class="btn btn-secondary">Déconnexion</button>
       </div>
     </div>
   </header>
 
-  <main class="container" style="padding: 2rem 0;">
+  <main class="container" style="padding: 2rem 0 3rem;">
     <h1>Espace Chauffeur</h1>
-    <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;"></p>
+    <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;">
+      « Votre panne, notre solution ! » — Suivi de vos demandes et interventions en direct.
+    </p>
 
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Demandes effectuées</div><div class="kpi-value" id="kpiTotalReq">0</div></div>
@@ -28,6 +48,13 @@
       <div class="kpi-card"><div class="kpi-label">En cours</div><div class="kpi-value" id="kpiActiveReq">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Terminées</div><div class="kpi-value" id="kpiDoneReq">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Dépenses totales</div><div class="kpi-value" id="kpiSpentGnf">0 GNF</div></div>
+    </div>
+
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
+      <h2>Suivi de mes demandes de dépannage</h2>
+      <div id="driverRequestsList" style="margin-top: 0.75rem;">
+        <p style="color: var(--texte-secondaire);">Chargement de vos demandes...</p>
+      </div>
     </div>
 
     <div class="panel-box">

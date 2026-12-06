@@ -341,6 +341,92 @@ def get_mechanic_interventions(user_id):
     }), 200
 
 
+@app.get("/api/drivers/<int:user_id>/dashboard")
+def get_driver_dashboard(user_id):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT user_id, address, total_requests, total_spent_gnf
+                FROM drivers
+                WHERE user_id = %s;
+                """,
+                (user_id,),
+            )
+            driver = cur.fetchone()
+            if not driver:
+                return jsonify({"error": "Profil chauffeur introuvable."}), 404
+
+            cur.execute(
+                """
+                SELECT
+                    br.id,
+                    br.vehicle_type,
+                    br.brand,
+                    br.model,
+                    br.license_plate,
+                    br.breakdown_type,
+                    br.urgency_level,
+                    br.description,
+                    br.latitude,
+                    br.longitude,
+                    br.phone,
+                    br.status,
+                    br.created_at,
+                    i.id AS intervention_id,
+                    i.status AS intervention_status,
+                    i.mechanic_id,
+                    u_mech.full_name AS mechanic_name,
+                    u_mech.phone AS mechanic_phone,
+                    m.business_name AS mechanic_business
+                FROM breakdown_requests br
+                LEFT JOIN interventions i
+                    ON i.request_id = br.id
+                   AND i.status IN ('accepted', 'proposed', 'completed')
+                LEFT JOIN users u_mech ON u_mech.id = i.mechanic_id
+                LEFT JOIN mechanics m ON m.user_id = i.mechanic_id
+                WHERE br.driver_id = %s
+                ORDER BY br.created_at DESC, br.id DESC, i.id DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+
+    seen_requests = {}
+    for r in rows:
+        req_id = r["id"]
+        if req_id not in seen_requests:
+            seen_requests[req_id] = r
+        else:
+            existing_st = seen_requests[req_id]["intervention_status"]
+            curr_st = r["intervention_status"]
+            if existing_st != "accepted" and curr_st == "accepted":
+                seen_requests[req_id] = r
+
+    requests_list = list(seen_requests.values())
+
+    pending_count = sum(1 for x in requests_list if x["status"] in ("pending", "searching"))
+    active_count = sum(1 for x in requests_list if x["status"] in ("assigned", "accepted", "in_progress"))
+    done_count = sum(1 for x in requests_list if x["status"] == "completed")
+    total_count = max(int(driver["total_requests"] or 0), len(requests_list))
+
+    return jsonify({
+        "driver": {
+            "user_id": driver["user_id"],
+            "address": driver["address"],
+            "total_spent_gnf": int(driver["total_spent_gnf"] or 0),
+        },
+        "stats": {
+            "total_requests": total_count,
+            "pending": pending_count,
+            "active": active_count,
+            "completed": done_count,
+            "total_spent_gnf": int(driver["total_spent_gnf"] or 0),
+        },
+        "requests": requests_list,
+    }), 200
+
+
 def find_ranked_mechanics(cur, breakdown_type, lat, lng, exclude_mechanic_ids=None):
     exclude_mechanic_ids = exclude_mechanic_ids or []
     preferred_specialty = BREAKDOWN_TO_SPECIALTY.get(breakdown_type, "Mécanique générale")
@@ -738,6 +824,140 @@ def update_admin_commission():
         conn.commit()
 
     return jsonify({"message": "Taux mis à jour.", "commission_rate_percent": rate_float}), 200
+
+
+@app.get("/api/admin/overview")
+def admin_overview():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS total_users FROM users WHERE is_active = TRUE;")
+            active_users = cur.fetchone()["total_users"]
+
+            cur.execute("SELECT COUNT(*) AS pending_mechanics FROM mechanics WHERE is_verified = FALSE;")
+            pending_mechanics = cur.fetchone()["pending_mechanics"]
+
+            cur.execute("SELECT COUNT(*) AS total_breakdowns FROM breakdown_requests;")
+            total_breakdowns = cur.fetchone()["total_breakdowns"]
+
+            rate = get_commission_rate(cur)
+
+            cur.execute(
+                """
+                SELECT
+                    u.id AS user_id,
+                    u.full_name,
+                    u.phone,
+                    u.email,
+                    u.role,
+                    u.is_active,
+                    m.business_name,
+                    m.license_number,
+                    m.is_verified,
+                    m.is_available,
+                    m.balance_gnf
+                FROM users u
+                LEFT JOIN mechanics m ON m.user_id = u.id
+                WHERE u.role IN ('mechanic', 'driver')
+                ORDER BY u.id DESC
+                LIMIT 50;
+                """
+            )
+            accounts = cur.fetchall()
+
+    return jsonify({
+        "stats": {
+            "active_users": active_users,
+            "pending_mechanics": pending_mechanics,
+            "total_breakdowns": total_breakdowns,
+            "commission_rate_percent": rate,
+        },
+        "accounts": accounts,
+    }), 200
+
+
+@app.post("/api/admin/mechanics/<int:user_id>/verify")
+def admin_verify_mechanic(user_id):
+    data = request.get_json(silent=True) or {}
+    is_verified = bool(data.get("is_verified", True))
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE mechanics
+                    SET is_verified = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s
+                    RETURNING user_id, is_verified, is_available;
+                    """,
+                    (is_verified, user_id),
+                )
+                updated = cur.fetchone()
+                if not updated:
+                    return jsonify({"error": "Mécanicien introuvable."}), 404
+
+                create_notification(
+                    cur,
+                    user_id,
+                    "Statut de vérification",
+                    "Votre compte mécanicien a été vérifié par l'administrateur."
+                    if is_verified
+                    else "Votre vérification mécanicien a été mise en attente ou suspendue.",
+                )
+
+        return jsonify({
+            "message": "Statut du mécanicien mis à jour.",
+            "mechanic": updated,
+        }), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur validation mécanicien : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/users/<int:user_id>/status")
+def admin_toggle_user_status(user_id):
+    data = request.get_json(silent=True) or {}
+    if "is_active" not in data:
+        return jsonify({"error": "Le champ is_active est requis."}), 400
+
+    is_active = bool(data["is_active"])
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE users
+                    SET is_active = %s
+                    WHERE id = %s AND role != 'admin'
+                    RETURNING id, full_name, phone, role, is_active;
+                    """,
+                    (is_active, user_id),
+                )
+                updated = cur.fetchone()
+                if not updated:
+                    return jsonify({"error": "Utilisateur introuvable ou non modifiable."}), 404
+
+        return jsonify({
+            "message": "Statut utilisateur mis à jour.",
+            "user": updated,
+        }), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur statut utilisateur : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
 
 
 if __name__ == "__main__":

@@ -300,6 +300,78 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Suivi en direct & KPI côté chauffeur
+  const driverRequestsList = document.getElementById("driverRequestsList");
+  const btnRefreshDriver = document.getElementById("btnRefreshDriver");
+
+  function formatRequestStatusLabel(status) {
+    const labels = {
+      pending: "En attente",
+      searching: "Recherche d'un mécanicien...",
+      assigned: "Mécanicien assigné / En route",
+      accepted: "Intervention acceptée",
+      in_progress: "Intervention en cours",
+      completed: "Terminée",
+    };
+    return labels[status] || status;
+  }
+
+  async function loadDriverDashboard() {
+    if (!user || user.role !== "driver" || !driverRequestsList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/drivers/${user.id}/dashboard`);
+      const data = await res.json();
+      if (!res.ok) {
+        driverRequestsList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement suivi."}</p>`;
+        return;
+      }
+
+      const stats = data.stats || {};
+      const kpiTotal = document.getElementById("kpiTotalReq");
+      const kpiPending = document.getElementById("kpiPendingReq");
+      const kpiActive = document.getElementById("kpiActiveReq");
+      const kpiDone = document.getElementById("kpiDoneReq");
+      const kpiSpent = document.getElementById("kpiSpentGnf");
+
+      if (kpiTotal) kpiTotal.textContent = stats.total_requests ?? 0;
+      if (kpiPending) kpiPending.textContent = stats.pending ?? 0;
+      if (kpiActive) kpiActive.textContent = stats.active ?? 0;
+      if (kpiDone) kpiDone.textContent = stats.completed ?? 0;
+      if (kpiSpent) kpiSpent.textContent = formatGnf(stats.total_spent_gnf ?? 0);
+
+      const items = data.requests || [];
+      if (!items.length) {
+        driverRequestsList.innerHTML = "<p>Aucune demande de dépannage enregistrée pour le moment.</p>";
+        return;
+      }
+
+      driverRequestsList.innerHTML = items
+        .map(
+          (req) => `
+          <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
+            <p><strong>Demande #${req.id}</strong> — <strong>État :</strong> ${formatRequestStatusLabel(req.status)}</p>
+            <p><strong>Panne :</strong> ${req.breakdown_type} (${req.urgency_level}) — <strong>Véhicule :</strong> ${req.brand} ${req.model} (${req.license_plate})</p>
+            <p><strong>Description :</strong> ${req.description}</p>
+            ${
+              req.intervention_id
+                ? `<p><strong>Intervention #${req.intervention_id}</strong> (${req.intervention_status}) — <strong>Mécanicien :</strong> ${req.mechanic_name || "En attente"}${req.mechanic_business ? ` (${req.mechanic_business})` : ""}${req.mechanic_phone ? ` — Tél : ${req.mechanic_phone}` : ""}</p>`
+                : "<p><em>En attente d'une proposition mécanicien...</em></p>"
+            }
+          </div>`
+        )
+        .join("");
+    } catch {
+      driverRequestsList.innerHTML = "<p>Impossible de charger le suivi des demandes.</p>";
+    }
+  }
+
+  btnRefreshDriver?.addEventListener("click", loadDriverDashboard);
+
+  if (user && user.role === "driver" && driverRequestsList) {
+    loadDriverDashboard();
+    setInterval(loadDriverDashboard, 8000);
+  }
+
   // Réponse mécanicien (par ID manuel)
   const btnAccept = document.getElementById("btnAcceptIntervention");
   const btnRefuse = document.getElementById("btnRefuseIntervention");
@@ -543,10 +615,139 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
         showFeedback(adminFeedback, "success", `Taux enregistré : ${data.commission_rate_percent} %.`);
+        if (document.getElementById("adminAccountsList")) {
+          loadAdminOverview();
+        }
       } catch {
         showFeedback(adminFeedback, "error", "Backend inaccessible.");
       }
     });
+  }
+
+  // Tableau de bord administrateur (KPI, validation mécanicien, gestion comptes)
+  const adminAccountsList = document.getElementById("adminAccountsList");
+  const verifyMechanicForm = document.getElementById("verifyMechanicForm");
+  const btnRefreshAdmin = document.getElementById("btnRefreshAdmin");
+  const mechVerifyFeedback = document.getElementById("mechanicVerifyFeedback");
+
+  async function loadAdminOverview() {
+    if (!adminAccountsList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/overview`);
+      const data = await res.json();
+      if (!res.ok) {
+        adminAccountsList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement admin."}</p>`;
+        return;
+      }
+
+      const stats = data.stats || {};
+      const kpiUsers = document.getElementById("kpiAdminUsers");
+      const kpiPending = document.getElementById("kpiPendingMechanics");
+      const kpiBreakdowns = document.getElementById("kpiAdminBreakdowns");
+      const kpiComm = document.getElementById("kpiCurrentCommission");
+      const rateInput = document.getElementById("commissionRate");
+
+      if (kpiUsers) kpiUsers.textContent = stats.active_users ?? 0;
+      if (kpiPending) kpiPending.textContent = stats.pending_mechanics ?? 0;
+      if (kpiBreakdowns) kpiBreakdowns.textContent = stats.total_breakdowns ?? 0;
+      if (kpiComm && stats.commission_rate_percent !== undefined) {
+        kpiComm.textContent = `${stats.commission_rate_percent}%`;
+      }
+      if (rateInput && stats.commission_rate_percent !== undefined) {
+        rateInput.value = stats.commission_rate_percent;
+      }
+
+      const accounts = data.accounts || [];
+      if (!accounts.length) {
+        adminAccountsList.innerHTML = "<p>Aucun compte chauffeur ou mécanicien enregistré.</p>";
+        return;
+      }
+
+      adminAccountsList.innerHTML = accounts
+        .map((acc) => {
+          const isMech = acc.role === "mechanic";
+          return `
+            <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
+              <p><strong>#${acc.user_id} — ${acc.full_name}</strong> (${acc.role}) — <strong>Tél :</strong> ${acc.phone} — <strong>Actif :</strong> ${acc.is_active ? "Oui" : "Suspendu"}</p>
+              ${
+                isMech
+                  ? `<p><strong>Atelier :</strong> ${acc.business_name || "Non renseigné"} | <strong>Vérifié :</strong> ${acc.is_verified ? "Oui" : "Non"} | <strong>Disponible :</strong> ${acc.is_available ? "Oui" : "Non"} | <strong>Solde :</strong> ${formatGnf(acc.balance_gnf)}</p>`
+                  : ""
+              }
+              <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">
+                ${
+                  isMech
+                    ? `<button type="button" class="btn btn-primary" onclick="adminSetMechanicVerified(${acc.user_id}, ${!acc.is_verified})">${acc.is_verified ? "Retirer vérification" : "Valider mécanicien"}</button>`
+                    : ""
+                }
+                <button type="button" class="btn btn-outline" onclick="adminSetUserActive(${acc.user_id}, ${!acc.is_active})">${acc.is_active ? "Suspendre compte" : "Réactiver compte"}</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    } catch {
+      adminAccountsList.innerHTML = "<p>Impossible de charger les données administrateur.</p>";
+    }
+  }
+
+  window.adminSetMechanicVerified = async function (mechanicUserId, isVerified) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/mechanics/${mechanicUserId}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_verified: isVerified }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechVerifyFeedback, "error", data.error || "Erreur vérification.");
+        return;
+      }
+      showFeedback(
+        mechVerifyFeedback,
+        "success",
+        `Mécanicien #${mechanicUserId} ${isVerified ? "vérifié" : "mis en attente"}.`
+      );
+      loadAdminOverview();
+    } catch {
+      showFeedback(mechVerifyFeedback, "error", "Backend inaccessible.");
+    }
+  };
+
+  window.adminSetUserActive = async function (targetUserId, isActive) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/users/${targetUserId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: isActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechVerifyFeedback, "error", data.error || "Erreur statut.");
+        return;
+      }
+      showFeedback(
+        mechVerifyFeedback,
+        "success",
+        `Compte #${targetUserId} ${isActive ? "réactivé" : "suspendu"}.`
+      );
+      loadAdminOverview();
+    } catch {
+      showFeedback(mechVerifyFeedback, "error", "Backend inaccessible.");
+    }
+  };
+
+  verifyMechanicForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const mechId = Number(document.getElementById("mechanicIdInput")?.value);
+    const isVerified = document.getElementById("mechanicVerifyStatus")?.value === "true";
+    await window.adminSetMechanicVerified(mechId, isVerified);
+  });
+
+  btnRefreshAdmin?.addEventListener("click", loadAdminOverview);
+
+  if (adminAccountsList) {
+    loadAdminOverview();
   }
 
   // Notifications

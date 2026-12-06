@@ -26,6 +26,7 @@
       </nav>
 
       <div class="nav-actions">
+        <button type="button" id="btnRefreshAdmin" class="btn btn-outline">Actualiser</button>
         <button type="button" id="btnLogout" class="btn btn-secondary">Déconnexion</button>
       </div>
     </div>
@@ -56,7 +57,7 @@
       </div>
     </div>
 
-    <div class="form-grid" style="align-items: start;">
+    <div class="form-grid" style="align-items: start; margin-bottom: 1.5rem;">
       <div class="panel-box">
         <h2>Taux de commission (%)</h2>
         <p style="color: var(--texte-secondaire); font-size: 0.92rem; margin-bottom: 1rem;">
@@ -92,6 +93,13 @@
           <button type="submit" class="btn btn-secondary">Mettre à jour le statut</button>
           <div id="mechanicVerifyFeedback" class="feedback"></div>
         </form>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h2>Comptes chauffeurs et mécaniciens</h2>
+      <div id="adminAccountsList" style="margin-top: 1rem;">
+        <p style="color: var(--texte-secondaire);">Chargement des comptes...</p>
       </div>
     </div>
   </main>
