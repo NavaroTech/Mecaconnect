@@ -412,7 +412,7 @@ document.addEventListener("DOMContentLoaded", () => {
   btnAccept?.addEventListener("click", () => sendInterventionResponse("accept"));
   btnRefuse?.addEventListener("click", () => sendInterventionResponse("refuse"));
 
-  // Liste automatique des demandes & gestion disponibilité/GPS côté mécanicien
+  // Liste automatique des demandes, clôture & gestion disponibilité/GPS côté mécanicien
   const mechInterList = document.getElementById("mechanicInterventionsList");
   const btnGoAvailable = document.getElementById("btnGoAvailable");
   const btnGoUnavailable = document.getElementById("btnGoUnavailable");
@@ -463,9 +463,16 @@ document.addEventListener("DOMContentLoaded", () => {
             <p><strong>Chauffeur :</strong> ${item.driver_name} (${item.driver_phone}) — <strong>Description :</strong> ${item.description}</p>
             ${
               item.status === "proposed"
-                ? `<div style="display:flex; gap:0.6rem; margin-top:0.6rem;">
+                ? `<div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">
                     <button type="button" class="btn btn-primary" onclick="respondMechanicItem(${item.id}, 'accept')">Accepter #${item.id}</button>
                     <button type="button" class="btn btn-outline" onclick="respondMechanicItem(${item.id}, 'refuse')">Refuser #${item.id}</button>
+                   </div>`
+                : ""
+            }
+            ${
+              item.status === "accepted" || item.status === "in_progress"
+                ? `<div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">
+                    <button type="button" class="btn btn-primary" onclick="completeIntervention(${item.id})">Marquer comme terminée #${item.id}</button>
                    </div>`
                 : ""
             }
@@ -495,6 +502,28 @@ document.addEventListener("DOMContentLoaded", () => {
         action === "accept"
           ? `Intervention #${interId} acceptée.`
           : `Intervention #${interId} refusée.`
+      );
+      loadMechanicDashboard();
+    } catch {
+      showFeedback(mechFeedback, "error", "Backend inaccessible.");
+    }
+  };
+
+  window.completeIntervention = async function (interId) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/interventions/${interId}/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechFeedback, "error", data.error || "Erreur lors de la clôture.");
+        return;
+      }
+      showFeedback(
+        mechFeedback,
+        "success",
+        `Intervention #${interId} marquée comme terminée.`
       );
       loadMechanicDashboard();
     } catch {

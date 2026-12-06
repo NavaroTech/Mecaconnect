@@ -678,6 +678,65 @@ def respond_intervention(intervention_id):
             return jsonify({"message": "Demande refusée.", "next_intervention": next_inter}), 200
 
 
+@app.post("/api/interventions/<int:intervention_id>/complete")
+def complete_intervention(intervention_id):
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM interventions WHERE id = %s;", (intervention_id,))
+                inter = cur.fetchone()
+                if not inter:
+                    return jsonify({"error": "Intervention introuvable."}), 404
+
+                cur.execute("SELECT * FROM breakdown_requests WHERE id = %s;", (inter["request_id"],))
+                req_row = cur.fetchone()
+
+                cur.execute(
+                    """
+                    UPDATE interventions
+                    SET status = 'completed',
+                        completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
+                    WHERE id = %s
+                    RETURNING *;
+                    """,
+                    (intervention_id,),
+                )
+                updated_inter = cur.fetchone()
+
+                cur.execute(
+                    "UPDATE breakdown_requests SET status = 'completed' WHERE id = %s;",
+                    (inter["request_id"],),
+                )
+
+                if req_row:
+                    create_notification(
+                        cur,
+                        req_row["driver_id"],
+                        "Intervention terminée",
+                        f"L'intervention #{intervention_id} a été marquée comme terminée.",
+                    )
+                create_notification(
+                    cur,
+                    inter["mechanic_id"],
+                    "Intervention clôturée",
+                    f"L'intervention #{intervention_id} est enregistrée comme terminée.",
+                )
+
+        return jsonify({
+            "message": "Intervention marquée comme terminée.",
+            "intervention": updated_inter,
+        }), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur clôture intervention : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
 @app.post("/api/payments")
 def create_payment():
     data = request.get_json(silent=True) or {}
@@ -857,10 +916,9 @@ def admin_overview():
                     m.balance_gnf
                 FROM users u
                 LEFT JOIN mechanics m ON m.user_id = u.id
-                WHERE u.role IN ('mechanic', 'driver')
-                ORDER BY u.id DESC
-                LIMIT 50;
-                """
+                WHERE u.role IN ('driver', 'mechanic')
+                ORDER BY u.id DESC;
+                """,
             )
             accounts = cur.fetchall()
 
@@ -875,8 +933,8 @@ def admin_overview():
     }), 200
 
 
-@app.post("/api/admin/mechanics/<int:user_id>/verify")
-def admin_verify_mechanic(user_id):
+@app.post("/api/admin/mechanics/<int:mechanic_user_id>/verify")
+def admin_verify_mechanic(mechanic_user_id):
     data = request.get_json(silent=True) or {}
     is_verified = bool(data.get("is_verified", True))
 
@@ -893,41 +951,35 @@ def admin_verify_mechanic(user_id):
                     WHERE user_id = %s
                     RETURNING user_id, is_verified, is_available;
                     """,
-                    (is_verified, user_id),
+                    (is_verified, mechanic_user_id),
                 )
-                updated = cur.fetchone()
-                if not updated:
+                mech = cur.fetchone()
+                if not mech:
                     return jsonify({"error": "Mécanicien introuvable."}), 404
 
                 create_notification(
                     cur,
-                    user_id,
+                    mechanic_user_id,
                     "Statut de vérification",
                     "Votre compte mécanicien a été vérifié par l'administrateur."
                     if is_verified
-                    else "Votre vérification mécanicien a été mise en attente ou suspendue.",
+                    else "La vérification de votre compte mécanicien a été retirée.",
                 )
 
-        return jsonify({
-            "message": "Statut du mécanicien mis à jour.",
-            "mechanic": updated,
-        }), 200
+        return jsonify({"message": "Statut de vérification mis à jour.", "mechanic": mech}), 200
     except Exception as exc:
         if conn:
             conn.rollback()
-        return jsonify({"error": f"Erreur validation mécanicien : {exc}"}), 500
+        return jsonify({"error": f"Erreur vérification mécanicien : {exc}"}), 500
     finally:
         if conn:
             conn.close()
 
 
-@app.post("/api/admin/users/<int:user_id>/status")
-def admin_toggle_user_status(user_id):
+@app.post("/api/admin/users/<int:target_user_id>/status")
+def admin_set_user_status(target_user_id):
     data = request.get_json(silent=True) or {}
-    if "is_active" not in data:
-        return jsonify({"error": "Le champ is_active est requis."}), 400
-
-    is_active = bool(data["is_active"])
+    is_active = bool(data.get("is_active", True))
 
     conn = None
     try:
@@ -938,19 +990,16 @@ def admin_toggle_user_status(user_id):
                     """
                     UPDATE users
                     SET is_active = %s
-                    WHERE id = %s AND role != 'admin'
-                    RETURNING id, full_name, phone, role, is_active;
+                    WHERE id = %s
+                    RETURNING id, full_name, role, is_active;
                     """,
-                    (is_active, user_id),
+                    (is_active, target_user_id),
                 )
-                updated = cur.fetchone()
-                if not updated:
-                    return jsonify({"error": "Utilisateur introuvable ou non modifiable."}), 404
+                updated_user = cur.fetchone()
+                if not updated_user:
+                    return jsonify({"error": "Utilisateur introuvable."}), 404
 
-        return jsonify({
-            "message": "Statut utilisateur mis à jour.",
-            "user": updated,
-        }), 200
+        return jsonify({"message": "Statut du compte mis à jour.", "user": updated_user}), 200
     except Exception as exc:
         if conn:
             conn.rollback()
