@@ -51,10 +51,70 @@
     </div>
 
     <div class="panel-box" style="margin-bottom: 1.5rem;">
+      <h2>Mes véhicules enregistrés</h2>
+      <form id="vehicleForm" style="margin-top: 0.75rem;">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="vehType">Type de véhicule</label>
+            <select id="vehType" required>
+              <option value="Voiture">Voiture</option>
+              <option value="SUV / 4x4">SUV / 4x4</option>
+              <option value="Utilitaire / Camionnette">Utilitaire / Camionnette</option>
+              <option value="Moto">Moto</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="vehBrand">Marque</label>
+            <input type="text" id="vehBrand" placeholder="Ex. Toyota" required />
+          </div>
+          <div class="form-group">
+            <label for="vehModel">Modèle</label>
+            <input type="text" id="vehModel" placeholder="Ex. Corolla" required />
+          </div>
+          <div class="form-group">
+            <label for="vehPlate">Immatriculation</label>
+            <input type="text" id="vehPlate" placeholder="Ex. RC-1234-AB" required />
+          </div>
+          <div class="form-group">
+            <label for="vehYear">Année (optionnel)</label>
+            <input type="number" min="1950" max="2030" id="vehYear" placeholder="Ex. 2018" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Ajouter le véhicule</button>
+        <div id="vehicleFeedback" class="feedback"></div>
+      </form>
+      <div id="driverVehiclesList" style="margin-top: 1rem;"></div>
+    </div>
+
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
       <h2>Suivi de mes demandes de dépannage</h2>
+      <div id="driverReviewFeedback" class="feedback"></div>
       <div id="driverRequestsList" style="margin-top: 0.75rem;">
         <p style="color: var(--texte-secondaire);">Chargement de vos demandes...</p>
       </div>
+    </div>
+
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
+      <h2>Signaler un problème / Réclamation</h2>
+      <form id="complaintForm" style="margin-top: 0.75rem;">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="complaintInterventionId">ID d'intervention (optionnel)</label>
+            <input type="number" min="1" id="complaintInterventionId" placeholder="Ex. 1" />
+          </div>
+          <div class="form-group">
+            <label for="complaintSubject">Objet</label>
+            <input type="text" id="complaintSubject" placeholder="Ex. Retard ou tarif contesté" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="complaintMessage">Description détaillée</label>
+          <textarea id="complaintMessage" rows="3" placeholder="Expliquez la situation..." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-outline">Envoyer la réclamation</button>
+        <div id="complaintFeedback" class="feedback"></div>
+      </form>
+      <div id="driverComplaintsList" style="margin-top: 1rem;"></div>
     </div>
 
     <div class="panel-box">

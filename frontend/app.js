@@ -36,6 +36,27 @@ function formatGnf(val) {
   return `${num.toLocaleString("fr-FR")} GNF`;
 }
 
+function formatComplaintStatus(status) {
+  const labels = {
+    open: "Ouverte",
+    in_review: "En cours d'examen",
+    resolved: "Résolue",
+  };
+  return labels[status] || status;
+}
+
+function formatRequestStatusLabel(status) {
+  const labels = {
+    pending: "En attente",
+    searching: "Recherche d'un mécanicien...",
+    assigned: "Mécanicien assigné / En route",
+    accepted: "Intervention acceptée",
+    in_progress: "Intervention en cours",
+    completed: "Terminée",
+  };
+  return labels[status] || status;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const user = MecaSession.getUser();
 
@@ -85,15 +106,17 @@ document.addEventListener("DOMContentLoaded", () => {
     userBanner.textContent = `Connecté en tant que ${user.full_name} (${user.role}) — ${user.phone}`;
   }
 
-  // Inscription (prend en charge les deux variantes de structure HTML + GPS mécanicien)
+  // Inscription
   const registerForm = document.getElementById("registerForm");
   if (registerForm) {
     const roleSelect = document.getElementById("roleSelect");
     const roleInput = document.getElementById("roleInput");
     const btnDriver = document.getElementById("btnRoleDriver");
     const btnMechanic = document.getElementById("btnRoleMechanic");
-    const driverExtra = document.getElementById("driverExtra") || document.getElementById("driverFields");
-    const mechanicExtra = document.getElementById("mechanicExtra") || document.getElementById("mechanicFields");
+    const driverExtra =
+      document.getElementById("driverExtra") || document.getElementById("driverFields");
+    const mechanicExtra =
+      document.getElementById("mechanicExtra") || document.getElementById("mechanicFields");
     const feedback = document.getElementById("registerFeedback");
 
     let mechanicCoords = { latitude: null, longitude: null };
@@ -105,9 +128,7 @@ document.addEventListener("DOMContentLoaded", () => {
           mechanicCoords.latitude = Number(pos.coords.latitude.toFixed(6));
           mechanicCoords.longitude = Number(pos.coords.longitude.toFixed(6));
         },
-        () => {
-          // Localisation refusée ou indisponible : reste null sans bloquer l'inscription
-        },
+        () => {},
         { enableHighAccuracy: true, timeout: 10000 }
       );
     }
@@ -300,78 +321,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Suivi en direct & KPI côté chauffeur
-  const driverRequestsList = document.getElementById("driverRequestsList");
-  const btnRefreshDriver = document.getElementById("btnRefreshDriver");
-
-  function formatRequestStatusLabel(status) {
-    const labels = {
-      pending: "En attente",
-      searching: "Recherche d'un mécanicien...",
-      assigned: "Mécanicien assigné / En route",
-      accepted: "Intervention acceptée",
-      in_progress: "Intervention en cours",
-      completed: "Terminée",
-    };
-    return labels[status] || status;
-  }
-
-  async function loadDriverDashboard() {
-    if (!user || user.role !== "driver" || !driverRequestsList) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/drivers/${user.id}/dashboard`);
-      const data = await res.json();
-      if (!res.ok) {
-        driverRequestsList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement suivi."}</p>`;
-        return;
-      }
-
-      const stats = data.stats || {};
-      const kpiTotal = document.getElementById("kpiTotalReq");
-      const kpiPending = document.getElementById("kpiPendingReq");
-      const kpiActive = document.getElementById("kpiActiveReq");
-      const kpiDone = document.getElementById("kpiDoneReq");
-      const kpiSpent = document.getElementById("kpiSpentGnf");
-
-      if (kpiTotal) kpiTotal.textContent = stats.total_requests ?? 0;
-      if (kpiPending) kpiPending.textContent = stats.pending ?? 0;
-      if (kpiActive) kpiActive.textContent = stats.active ?? 0;
-      if (kpiDone) kpiDone.textContent = stats.completed ?? 0;
-      if (kpiSpent) kpiSpent.textContent = formatGnf(stats.total_spent_gnf ?? 0);
-
-      const items = data.requests || [];
-      if (!items.length) {
-        driverRequestsList.innerHTML = "<p>Aucune demande de dépannage enregistrée pour le moment.</p>";
-        return;
-      }
-
-      driverRequestsList.innerHTML = items
-        .map(
-          (req) => `
-          <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
-            <p><strong>Demande #${req.id}</strong> — <strong>État :</strong> ${formatRequestStatusLabel(req.status)}</p>
-            <p><strong>Panne :</strong> ${req.breakdown_type} (${req.urgency_level}) — <strong>Véhicule :</strong> ${req.brand} ${req.model} (${req.license_plate})</p>
-            <p><strong>Description :</strong> ${req.description}</p>
-            ${
-              req.intervention_id
-                ? `<p><strong>Intervention #${req.intervention_id}</strong> (${req.intervention_status}) — <strong>Mécanicien :</strong> ${req.mechanic_name || "En attente"}${req.mechanic_business ? ` (${req.mechanic_business})` : ""}${req.mechanic_phone ? ` — Tél : ${req.mechanic_phone}` : ""}</p>`
-                : "<p><em>En attente d'une proposition mécanicien...</em></p>"
-            }
-          </div>`
-        )
-        .join("");
-    } catch {
-      driverRequestsList.innerHTML = "<p>Impossible de charger le suivi des demandes.</p>";
-    }
-  }
-
-  btnRefreshDriver?.addEventListener("click", loadDriverDashboard);
-
-  if (user && user.role === "driver" && driverRequestsList) {
-    loadDriverDashboard();
-    setInterval(loadDriverDashboard, 8000);
-  }
-
   // Réponse mécanicien (par ID manuel)
   const btnAccept = document.getElementById("btnAcceptIntervention");
   const btnRefuse = document.getElementById("btnRefuseIntervention");
@@ -445,7 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
           m.latitude != null && m.longitude != null
             ? `${Number(m.latitude).toFixed(5)}, ${Number(m.longitude).toFixed(5)}`
             : "Non renseignée";
-        mechStatusText.textContent = `Statut : ${m.is_available ? "Disponible" : "Indisponible"} | Vérifié : ${m.is_verified ? "Oui" : "Non"} | Position : ${posLabel}`;
+        mechStatusText.textContent = `Statut : ${m.is_available ? "Disponible" : "Indisponible"} | Vérifié : ${m.is_verified ? "Oui" : "Non"} | Note : ${Number(m.rating_avg || 0).toFixed(2)}/5 (${m.rating_count || 0}) | Position : ${posLabel}`;
       }
 
       const items = data.interventions || [];
@@ -653,11 +602,71 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Tableau de bord administrateur (KPI, validation mécanicien, gestion comptes)
+  // Tableau de bord administrateur (KPI, validation mécanicien, réclamations & commission)
   const adminAccountsList = document.getElementById("adminAccountsList");
+  const adminComplaintsList = document.getElementById("adminComplaintsList");
   const verifyMechanicForm = document.getElementById("verifyMechanicForm");
   const btnRefreshAdmin = document.getElementById("btnRefreshAdmin");
   const mechVerifyFeedback = document.getElementById("mechanicVerifyFeedback");
+
+  async function loadAdminComplaints() {
+    if (!adminComplaintsList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/complaints`);
+      const data = await res.json();
+      if (!res.ok) {
+        adminComplaintsList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement réclamations."}</p>`;
+        return;
+      }
+
+      const items = data.complaints || [];
+      if (!items.length) {
+        adminComplaintsList.innerHTML = "<p>Aucune réclamation pour le moment.</p>";
+        return;
+      }
+
+      adminComplaintsList.innerHTML = items
+        .map(
+          (c) => `
+          <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
+            <p><strong>Réclamation #${c.id}</strong> — <strong>Statut :</strong> ${formatComplaintStatus(c.status)}${c.intervention_id ? ` — <strong>Intervention #${c.intervention_id}</strong>` : ""}</p>
+            <p><strong>Auteur :</strong> ${c.author_name} (${c.author_role}, ${c.author_phone})</p>
+            <p><strong>Objet :</strong> ${c.subject}</p>
+            <p>${c.message}</p>
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">
+              <button type="button" class="btn btn-outline" onclick="adminSetComplaintStatus(${c.id}, 'in_review')">Passer en examen</button>
+              <button type="button" class="btn btn-primary" onclick="adminSetComplaintStatus(${c.id}, 'resolved')">Marquer résolue</button>
+            </div>
+          </div>`
+        )
+        .join("");
+    } catch {
+      adminComplaintsList.innerHTML = "<p>Impossible de charger les réclamations.</p>";
+    }
+  }
+
+  window.adminSetComplaintStatus = async function (complaintId, status) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(mechVerifyFeedback, "error", data.error || "Erreur mise à jour réclamation.");
+        return;
+      }
+      showFeedback(
+        mechVerifyFeedback,
+        "success",
+        `Réclamation #${complaintId} mise à jour (${formatComplaintStatus(status)}).`
+      );
+      loadAdminComplaints();
+    } catch {
+      showFeedback(mechVerifyFeedback, "error", "Backend inaccessible.");
+    }
+  };
 
   async function loadAdminOverview() {
     if (!adminAccountsList) return;
@@ -700,7 +709,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <p><strong>#${acc.user_id} — ${acc.full_name}</strong> (${acc.role}) — <strong>Tél :</strong> ${acc.phone} — <strong>Actif :</strong> ${acc.is_active ? "Oui" : "Suspendu"}</p>
               ${
                 isMech
-                  ? `<p><strong>Atelier :</strong> ${acc.business_name || "Non renseigné"} | <strong>Vérifié :</strong> ${acc.is_verified ? "Oui" : "Non"} | <strong>Disponible :</strong> ${acc.is_available ? "Oui" : "Non"} | <strong>Solde :</strong> ${formatGnf(acc.balance_gnf)}</p>`
+                  ? `<p><strong>Atelier :</strong> ${acc.business_name || "Non renseigné"} | <strong>Vérifié :</strong> ${acc.is_verified ? "Oui" : "Non"} | <strong>Disponible :</strong> ${acc.is_available ? "Oui" : "Non"} | <strong>Note :</strong> ${Number(acc.rating_avg || 0).toFixed(2)}/5 (${acc.rating_count || 0}) | <strong>Solde :</strong> ${formatGnf(acc.balance_gnf)}</p>`
                   : ""
               }
               <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem;">
@@ -773,10 +782,302 @@ document.addEventListener("DOMContentLoaded", () => {
     await window.adminSetMechanicVerified(mechId, isVerified);
   });
 
-  btnRefreshAdmin?.addEventListener("click", loadAdminOverview);
+  btnRefreshAdmin?.addEventListener("click", () => {
+    loadAdminOverview();
+    loadAdminComplaints();
+  });
 
   if (adminAccountsList) {
     loadAdminOverview();
+  }
+  if (adminComplaintsList) {
+    loadAdminComplaints();
+  }
+
+  // Espace chauffeur : véhicules, KPI, suivi, évaluations & réclamations
+  const vehicleForm = document.getElementById("vehicleForm");
+  const driverVehiclesList = document.getElementById("driverVehiclesList");
+  const driverRequestsList = document.getElementById("driverRequestsList");
+  const complaintForm = document.getElementById("complaintForm");
+  const driverComplaintsList = document.getElementById("driverComplaintsList");
+  const btnRefreshDriver = document.getElementById("btnRefreshDriver");
+
+  async function loadDriverVehicles() {
+    if (!user || user.role !== "driver" || !driverVehiclesList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/drivers/${user.id}/vehicles`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      const items = data.vehicles || [];
+      driverVehiclesList.innerHTML = items.length
+        ? items
+            .map(
+              (v) => `
+              <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.75rem; margin-bottom: 0.6rem; background: var(--blanc); display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                <div>
+                  <strong>${v.brand} ${v.model}</strong> (${v.vehicle_type}) — <strong>Plaque :</strong> ${v.license_plate}${v.year ? ` (${v.year})` : ""}
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="deleteDriverVehicle(${v.id})">Supprimer</button>
+              </div>`
+            )
+            .join("")
+        : '<p style="color: var(--texte-secondaire);">Aucun véhicule enregistré pour le moment.</p>';
+    } catch {
+      // silencieux
+    }
+  }
+
+  window.deleteDriverVehicle = async function (vehicleId) {
+    const currentUser = MecaSession.getUser();
+    const feedbackEl = document.getElementById("vehicleFeedback");
+    if (!currentUser) return;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/drivers/${currentUser.id}/vehicles/${vehicleId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(feedbackEl, "error", data.error || "Erreur suppression véhicule.");
+        return;
+      }
+      showFeedback(feedbackEl, "success", "Véhicule supprimé.");
+      loadDriverVehicles();
+    } catch {
+      showFeedback(feedbackEl, "error", "Backend inaccessible.");
+    }
+  };
+
+  if (vehicleForm) {
+    const vehFeedback = document.getElementById("vehicleFeedback");
+    vehicleForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!user || user.role !== "driver") {
+        showFeedback(vehFeedback, "error", "Connectez-vous avec un compte chauffeur.");
+        return;
+      }
+
+      const yearRaw = document.getElementById("vehYear")?.value;
+      const payload = {
+        vehicle_type: document.getElementById("vehType").value,
+        brand: document.getElementById("vehBrand").value.trim(),
+        model: document.getElementById("vehModel").value.trim(),
+        license_plate: document.getElementById("vehPlate").value.trim(),
+        year: yearRaw ? Number(yearRaw) : null,
+      };
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/drivers/${user.id}/vehicles`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(vehFeedback, "error", data.error || "Erreur ajout véhicule.");
+          return;
+        }
+        showFeedback(vehFeedback, "success", "Véhicule enregistré.");
+        vehicleForm.reset();
+        loadDriverVehicles();
+      } catch {
+        showFeedback(vehFeedback, "error", "Backend inaccessible.");
+      }
+    });
+  }
+
+  async function loadDriverDashboard() {
+    if (!user || user.role !== "driver" || !driverRequestsList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/drivers/${user.id}/dashboard`);
+      const data = await res.json();
+      if (!res.ok) {
+        driverRequestsList.innerHTML = `<p class="feedback error">${data.error || "Erreur chargement suivi."}</p>`;
+        return;
+      }
+
+      const stats = data.stats || {};
+      const kpiTotal = document.getElementById("kpiTotalReq");
+      const kpiPending = document.getElementById("kpiPendingReq");
+      const kpiActive = document.getElementById("kpiActiveReq");
+      const kpiDone = document.getElementById("kpiDoneReq");
+      const kpiSpent = document.getElementById("kpiSpentGnf");
+
+      if (kpiTotal) kpiTotal.textContent = stats.total_requests ?? 0;
+      if (kpiPending) kpiPending.textContent = stats.pending ?? 0;
+      if (kpiActive) kpiActive.textContent = stats.active ?? 0;
+      if (kpiDone) kpiDone.textContent = stats.completed ?? 0;
+      if (kpiSpent) kpiSpent.textContent = formatGnf(stats.total_spent_gnf ?? 0);
+
+      const items = data.requests || [];
+      if (!items.length) {
+        driverRequestsList.innerHTML = "<p>Aucune demande de dépannage enregistrée pour le moment.</p>";
+        return;
+      }
+
+      driverRequestsList.innerHTML = items
+        .map((req) => {
+          const isCompleted = req.status === "completed" || req.intervention_status === "completed";
+          const canReview = isCompleted && req.intervention_id;
+          const existingRating = req.review_rating ? Number(req.review_rating) : 5;
+          const existingComment = req.review_comment || "";
+
+          return `
+          <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.75rem; background: var(--blanc);">
+            <p><strong>Demande #${req.id}</strong> — <strong>État :</strong> ${formatRequestStatusLabel(req.status)}</p>
+            <p><strong>Panne :</strong> ${req.breakdown_type} (${req.urgency_level}) — <strong>Véhicule :</strong> ${req.brand} ${req.model} (${req.license_plate})</p>
+            <p><strong>Description :</strong> ${req.description}</p>
+            ${
+              req.intervention_id
+                ? `<p><strong>Intervention #${req.intervention_id}</strong> (${req.intervention_status}) — <strong>Mécanicien :</strong> ${req.mechanic_name || "En attente"}${req.mechanic_business ? ` (${req.mechanic_business})` : ""}${req.mechanic_phone ? ` — Tél : ${req.mechanic_phone}` : ""}</p>`
+                : "<p><em>En attente d'une proposition mécanicien...</em></p>"
+            }
+            ${
+              canReview
+                ? `
+                <div style="margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid var(--gris-bordure);">
+                  ${
+                    req.review_rating
+                      ? `<p style="margin-bottom:0.4rem;"><strong>Votre note actuelle :</strong> ${req.review_rating}/5${req.review_comment ? ` — « ${req.review_comment} »` : ""}</p>`
+                      : ""
+                  }
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                    <select id="reviewRating-${req.intervention_id}">
+                      <option value="5" ${existingRating === 5 ? "selected" : ""}>5 ★ — Excellent</option>
+                      <option value="4" ${existingRating === 4 ? "selected" : ""}>4 ★ — Très bien</option>
+                      <option value="3" ${existingRating === 3 ? "selected" : ""}>3 ★ — Correct</option>
+                      <option value="2" ${existingRating === 2 ? "selected" : ""}>2 ★ — Insuffisant</option>
+                      <option value="1" ${existingRating === 1 ? "selected" : ""}>1 ★ — Mauvais</option>
+                    </select>
+                    <input type="text" id="reviewComment-${req.intervention_id}" value="${existingComment.replace(/"/g, "&quot;")}" placeholder="Commentaire (optionnel)" />
+                    <button type="button" class="btn btn-primary" onclick="submitDriverReview(${req.intervention_id})">${req.review_rating ? "Modifier l'avis" : "Noter le mécanicien"}</button>
+                  </div>
+                </div>`
+                : ""
+            }
+          </div>`;
+        })
+        .join("");
+    } catch {
+      driverRequestsList.innerHTML = "<p>Impossible de charger le suivi des demandes.</p>";
+    }
+  }
+
+  window.submitDriverReview = async function (interventionId) {
+    const currentUser = MecaSession.getUser();
+    const feedbackEl = document.getElementById("driverReviewFeedback");
+    if (!currentUser || currentUser.role !== "driver") {
+      showFeedback(feedbackEl, "error", "Connectez-vous avec un compte chauffeur.");
+      return;
+    }
+
+    const rating = Number(document.getElementById(`reviewRating-${interventionId}`)?.value);
+    const comment = document.getElementById(`reviewComment-${interventionId}`)?.value?.trim() || null;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          intervention_id: Number(interventionId),
+          driver_id: Number(currentUser.id),
+          rating,
+          comment,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(feedbackEl, "error", data.error || "Erreur lors de l'envoi de l'évaluation.");
+        return;
+      }
+      showFeedback(
+        feedbackEl,
+        "success",
+        `Évaluation enregistrée (${rating}/5). Nouvelle moyenne du mécanicien : ${data.rating_avg}/5.`
+      );
+      loadDriverDashboard();
+    } catch {
+      showFeedback(feedbackEl, "error", "Backend inaccessible.");
+    }
+  };
+
+  async function loadUserComplaints() {
+    if (!user || !driverComplaintsList) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/complaints/user/${user.id}`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      const items = data.complaints || [];
+      driverComplaintsList.innerHTML = items.length
+        ? items
+            .map(
+              (c) => `
+              <div style="border: 1px solid var(--gris-bordure); border-radius: 8px; padding: 0.8rem; margin-bottom: 0.6rem; background: var(--blanc);">
+                <p><strong>Réclamation #${c.id}</strong> — <strong>Statut :</strong> ${formatComplaintStatus(c.status)}${c.intervention_id ? ` — <strong>Intervention #${c.intervention_id}</strong>` : ""}</p>
+                <p><strong>Objet :</strong> ${c.subject}</p>
+                <p>${c.message}</p>
+              </div>`
+            )
+            .join("")
+        : '<p style="color: var(--texte-secondaire);">Aucune réclamation enregistrée.</p>';
+    } catch {
+      // silencieux
+    }
+  }
+
+  if (complaintForm) {
+    const compFeedback = document.getElementById("complaintFeedback");
+    complaintForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!user) {
+        showFeedback(compFeedback, "error", "Connectez-vous d'abord.");
+        return;
+      }
+      const interVal = document.getElementById("complaintInterventionId")?.value;
+      const payload = {
+        user_id: Number(user.id),
+        intervention_id: interVal ? Number(interVal) : null,
+        subject: document.getElementById("complaintSubject").value.trim(),
+        message: document.getElementById("complaintMessage").value.trim(),
+      };
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/complaints`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(compFeedback, "error", data.error || "Erreur lors de l'envoi.");
+          return;
+        }
+        showFeedback(compFeedback, "success", `Réclamation #${data.complaint.id} enregistrée.`);
+        complaintForm.reset();
+        loadUserComplaints();
+      } catch {
+        showFeedback(compFeedback, "error", "Backend inaccessible.");
+      }
+    });
+  }
+
+  btnRefreshDriver?.addEventListener("click", () => {
+    loadDriverDashboard();
+    loadDriverVehicles();
+    loadUserComplaints();
+  });
+
+  if (user && user.role === "driver") {
+    loadDriverVehicles();
+    if (driverRequestsList) {
+      loadDriverDashboard();
+      setInterval(loadDriverDashboard, 8000);
+    }
+  }
+  if (user && driverComplaintsList) {
+    loadUserComplaints();
   }
 
   // Notifications

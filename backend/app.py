@@ -218,6 +218,98 @@ def login():
     }), 200
 
 
+@app.get("/api/drivers/<int:user_id>/vehicles")
+def get_driver_vehicles(user_id):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, driver_id, vehicle_type, brand, model, license_plate, year
+                FROM vehicles
+                WHERE driver_id = %s
+                ORDER BY id DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    return jsonify({"vehicles": rows}), 200
+
+
+@app.post("/api/drivers/<int:user_id>/vehicles")
+def create_driver_vehicle(user_id):
+    data = request.get_json(silent=True) or {}
+    vehicle_type = (data.get("vehicle_type") or "").strip()
+    brand = (data.get("brand") or "").strip()
+    model = (data.get("model") or "").strip()
+    license_plate = (data.get("license_plate") or "").strip()
+
+    year_raw = data.get("year")
+    year = None
+    if year_raw not in (None, "", "null"):
+        try:
+            year = int(year_raw)
+        except (ValueError, TypeError):
+            return jsonify({"error": "L'année du véhicule doit être un nombre valide."}), 400
+
+    if not vehicle_type or not brand or not model or not license_plate:
+        return jsonify({
+            "error": "Type de véhicule, marque, modèle et immatriculation sont requis."
+        }), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT user_id FROM drivers WHERE user_id = %s;", (user_id,))
+                if not cur.fetchone():
+                    return jsonify({"error": "Profil chauffeur introuvable."}), 404
+
+                cur.execute(
+                    """
+                    INSERT INTO vehicles (driver_id, vehicle_type, brand, model, license_plate, year)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING *;
+                    """,
+                    (user_id, vehicle_type, brand, model, license_plate, year),
+                )
+                vehicle = cur.fetchone()
+
+        return jsonify({"message": "Véhicule enregistré.", "vehicle": vehicle}), 201
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur ajout véhicule : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.delete("/api/drivers/<int:user_id>/vehicles/<int:vehicle_id>")
+def delete_driver_vehicle(user_id, vehicle_id):
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM vehicles WHERE id = %s AND driver_id = %s RETURNING id;",
+                    (vehicle_id, user_id),
+                )
+                deleted = cur.fetchone()
+                if not deleted:
+                    return jsonify({"error": "Véhicule introuvable."}), 404
+
+        return jsonify({"message": "Véhicule supprimé.", "deleted_id": deleted["id"]}), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur suppression véhicule : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
 @app.put("/api/mechanics/<int:user_id>/location")
 def update_mechanic_location(user_id):
     data = request.get_json(silent=True) or {}
@@ -290,8 +382,9 @@ def get_mechanic_interventions(user_id):
                     i.id,
                     i.request_id,
                     i.status,
-                    i.created_at,
+                    i.proposed_at,
                     i.responded_at,
+                    i.completed_at,
                     br.vehicle_type,
                     br.brand,
                     br.model,
@@ -307,7 +400,7 @@ def get_mechanic_interventions(user_id):
                 JOIN breakdown_requests br ON br.id = i.request_id
                 JOIN users u ON u.id = br.driver_id
                 WHERE i.mechanic_id = %s
-                ORDER BY i.created_at DESC, i.id DESC;
+                ORDER BY i.proposed_at DESC, i.id DESC;
                 """,
                 (user_id,),
             )
@@ -315,7 +408,7 @@ def get_mechanic_interventions(user_id):
 
             cur.execute(
                 """
-                SELECT is_verified, is_available, latitude, longitude, balance_gnf
+                SELECT is_verified, is_available, latitude, longitude, rating_avg, rating_count, balance_gnf
                 FROM mechanics
                 WHERE user_id = %s;
                 """,
@@ -378,13 +471,16 @@ def get_driver_dashboard(user_id):
                     i.mechanic_id,
                     u_mech.full_name AS mechanic_name,
                     u_mech.phone AS mechanic_phone,
-                    m.business_name AS mechanic_business
+                    m.business_name AS mechanic_business,
+                    r.rating AS review_rating,
+                    r.comment AS review_comment
                 FROM breakdown_requests br
                 LEFT JOIN interventions i
                     ON i.request_id = br.id
                    AND i.status IN ('accepted', 'proposed', 'completed')
                 LEFT JOIN users u_mech ON u_mech.id = i.mechanic_id
                 LEFT JOIN mechanics m ON m.user_id = i.mechanic_id
+                LEFT JOIN reviews r ON r.intervention_id = i.id
                 WHERE br.driver_id = %s
                 ORDER BY br.created_at DESC, br.id DESC, i.id DESC;
                 """,
@@ -400,7 +496,7 @@ def get_driver_dashboard(user_id):
         else:
             existing_st = seen_requests[req_id]["intervention_status"]
             curr_st = r["intervention_status"]
-            if existing_st != "accepted" and curr_st == "accepted":
+            if existing_st not in ("accepted", "completed") and curr_st in ("accepted", "completed"):
                 seen_requests[req_id] = r
 
     requests_list = list(seen_requests.values())
@@ -715,7 +811,7 @@ def complete_intervention(intervention_id):
                         cur,
                         req_row["driver_id"],
                         "Intervention terminée",
-                        f"L'intervention #{intervention_id} a été marquée comme terminée.",
+                        f"L'intervention #{intervention_id} a été marquée comme terminée. Vous pouvez noter le mécanicien.",
                     )
                 create_notification(
                     cur,
@@ -732,6 +828,272 @@ def complete_intervention(intervention_id):
         if conn:
             conn.rollback()
         return jsonify({"error": f"Erreur clôture intervention : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/reviews")
+def create_review():
+    data = request.get_json(silent=True) or {}
+    try:
+        intervention_id = int(data.get("intervention_id"))
+        driver_id = int(data.get("driver_id"))
+        rating = int(data.get("rating"))
+    except (ValueError, TypeError):
+        return jsonify({"error": "intervention_id, driver_id et rating (1 à 5) sont requis."}), 400
+
+    if rating < 1 or rating > 5:
+        return jsonify({"error": "La note doit être comprise entre 1 et 5."}), 400
+
+    comment = (data.get("comment") or "").strip() or None
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT i.id, i.status, i.mechanic_id, br.driver_id
+                    FROM interventions i
+                    JOIN breakdown_requests br ON br.id = i.request_id
+                    WHERE i.id = %s;
+                    """,
+                    (intervention_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return jsonify({"error": "Intervention introuvable."}), 404
+                if int(row["driver_id"]) != driver_id:
+                    return jsonify({"error": "Ce chauffeur n'est pas l'auteur de cette demande."}), 403
+                if row["status"] != "completed":
+                    return jsonify({"error": "L'intervention doit être terminée avant d'être évaluée."}), 400
+
+                mechanic_id = int(row["mechanic_id"])
+
+                cur.execute(
+                    """
+                    INSERT INTO reviews (intervention_id, driver_id, mechanic_id, rating, comment)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (intervention_id)
+                    DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment
+                    RETURNING *;
+                    """,
+                    (intervention_id, driver_id, mechanic_id, rating, comment),
+                )
+                review = cur.fetchone()
+
+                cur.execute(
+                    """
+                    SELECT
+                        COALESCE(AVG(rating), 0)::numeric(3,2) AS avg_r,
+                        COUNT(*)::int AS total_r
+                    FROM reviews
+                    WHERE mechanic_id = %s;
+                    """,
+                    (mechanic_id,),
+                )
+                agg = cur.fetchone()
+                avg_rating = float(agg["avg_r"])
+                rating_count = int(agg["total_r"])
+
+                cur.execute(
+                    "UPDATE mechanics SET rating_avg = %s, rating_count = %s WHERE user_id = %s;",
+                    (avg_rating, rating_count, mechanic_id),
+                )
+
+                create_notification(
+                    cur,
+                    mechanic_id,
+                    "Nouvelle évaluation reçue",
+                    f"Vous avez reçu une note de {rating}/5 pour l'intervention #{intervention_id}.",
+                )
+
+        return jsonify({
+            "message": "Évaluation enregistrée.",
+            "review": review,
+            "rating_avg": avg_rating,
+            "rating_count": rating_count,
+        }), 201
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur évaluation : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/complaints")
+def create_complaint():
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = int(data.get("user_id"))
+    except (ValueError, TypeError):
+        return jsonify({"error": "user_id est requis."}), 400
+
+    intervention_raw = data.get("intervention_id")
+    intervention_id = None
+    if intervention_raw not in (None, "", "null"):
+        try:
+            intervention_id = int(intervention_raw)
+        except (ValueError, TypeError):
+            return jsonify({"error": "intervention_id doit être un entier valide."}), 400
+
+    subject = (data.get("subject") or "").strip()
+    message = (data.get("message") or "").strip()
+    if not subject or not message:
+        return jsonify({"error": "L'objet et le message de la réclamation sont requis."}), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, full_name FROM users WHERE id = %s;", (user_id,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"error": "Utilisateur introuvable."}), 404
+
+                mechanic_id = None
+                if intervention_id is not None:
+                    cur.execute(
+                        "SELECT id, mechanic_id FROM interventions WHERE id = %s;",
+                        (intervention_id,),
+                    )
+                    inter_row = cur.fetchone()
+                    if not inter_row:
+                        return jsonify({"error": f"Intervention #{intervention_id} introuvable."}), 404
+                    mechanic_id = inter_row["mechanic_id"]
+
+                cur.execute(
+                    """
+                    INSERT INTO complaints (user_id, intervention_id, subject, message, status)
+                    VALUES (%s, %s, %s, %s, 'open')
+                    RETURNING *;
+                    """,
+                    (user_id, intervention_id, subject, message),
+                )
+                complaint = cur.fetchone()
+
+                create_notification(
+                    cur,
+                    user_id,
+                    "Réclamation enregistrée",
+                    f"Votre réclamation « {subject} » a bien été transmise à l'équipe MECACONNECT.",
+                )
+                if mechanic_id:
+                    create_notification(
+                        cur,
+                        mechanic_id,
+                        "Réclamation liée à une intervention",
+                        f"Une réclamation a été ouverte concernant l'intervention #{intervention_id}.",
+                    )
+
+        return jsonify({"message": "Réclamation enregistrée.", "complaint": complaint}), 201
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur réclamation : {exc}"}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/complaints/user/<int:user_id>")
+def get_user_complaints(user_id):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, user_id, intervention_id, subject, message, status, created_at
+                FROM complaints
+                WHERE user_id = %s
+                ORDER BY created_at DESC, id DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    return jsonify({"complaints": rows}), 200
+
+
+@app.get("/api/admin/complaints")
+def admin_list_complaints():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    c.id,
+                    c.user_id,
+                    u.full_name AS author_name,
+                    u.phone AS author_phone,
+                    u.role AS author_role,
+                    c.intervention_id,
+                    c.subject,
+                    c.message,
+                    c.status,
+                    c.created_at
+                FROM complaints c
+                JOIN users u ON u.id = c.user_id
+                ORDER BY
+                    CASE c.status
+                        WHEN 'open' THEN 1
+                        WHEN 'in_review' THEN 2
+                        ELSE 3
+                    END,
+                    c.created_at DESC,
+                    c.id DESC;
+                """,
+            )
+            rows = cur.fetchall()
+    return jsonify({"complaints": rows}), 200
+
+
+@app.post("/api/admin/complaints/<int:complaint_id>/status")
+def admin_update_complaint_status(complaint_id):
+    data = request.get_json(silent=True) or {}
+    status = (data.get("status") or "").strip().lower()
+    if status not in ("open", "in_review", "resolved"):
+        return jsonify({"error": "Statut invalide ('open', 'in_review' ou 'resolved')."}), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE complaints
+                    SET status = %s
+                    WHERE id = %s
+                    RETURNING *;
+                    """,
+                    (status, complaint_id),
+                )
+                updated = cur.fetchone()
+                if not updated:
+                    return jsonify({"error": "Réclamation introuvable."}), 404
+
+                status_label = {
+                    "open": "ouverte",
+                    "in_review": "en cours d'examen",
+                    "resolved": "résolue",
+                }[status]
+
+                create_notification(
+                    cur,
+                    updated["user_id"],
+                    "Mise à jour de votre réclamation",
+                    f"Votre réclamation #{complaint_id} (« {updated['subject']} ») est désormais {status_label}.",
+                )
+
+        return jsonify({"message": "Statut de réclamation mis à jour.", "complaint": updated}), 200
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"Erreur mise à jour réclamation : {exc}"}), 500
     finally:
         if conn:
             conn.close()
@@ -913,6 +1275,8 @@ def admin_overview():
                     m.license_number,
                     m.is_verified,
                     m.is_available,
+                    m.rating_avg,
+                    m.rating_count,
                     m.balance_gnf
                 FROM users u
                 LEFT JOIN mechanics m ON m.user_id = u.id

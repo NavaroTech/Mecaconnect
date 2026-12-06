@@ -8,15 +8,32 @@
 </head>
 <body class="section-gris">
   <header class="navbar">
-    <div class="container nav-content">
-      <a href="index.html" class="logo">MECA<span>CONNECT</span></a>
+    <div class="container nav-content" id="navbar">
+      <a href="index.html" class="logo">
+        <img src="images/logo.jpg" alt="Logo MECACONNECT" class="logo-img" />
+        <span>MECA<span>CONNECT</span></span>
+      </a>
+
+      <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="mecanicien.html" class="active">Espace Mécanicien</a></li>
+          <li><a href="paiement.html">Paiement</a></li>
+          <li><a href="notifications.html">Notifications</a></li>
+          <li><a href="profil.html">Profil</a></li>
+        </ul>
+      </nav>
+
       <div class="nav-actions">
+        <button type="button" id="btnRefreshMechanic" class="btn btn-outline">Actualiser</button>
         <button type="button" id="btnLogout" class="btn btn-secondary">Déconnexion</button>
       </div>
     </div>
   </header>
 
-  <main class="container" style="padding: 2rem 0;">
+  <main class="container" style="padding: 2rem 0 3rem;">
     <h1>Espace Mécanicien</h1>
     <p id="userBanner" style="color: var(--texte-secondaire); margin-bottom: 1.5rem;"></p>
 
@@ -24,8 +41,8 @@
       <div class="kpi-card"><div class="kpi-label">Demandes reçues</div><div class="kpi-value" id="mechKpiReceived">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Nouvelles propositions</div><div class="kpi-value" id="mechKpiProposed">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Acceptées</div><div class="kpi-value" id="mechKpiAccepted">0</div></div>
-      <div class="kpi-card"><div class="kpi-label">En cours</div><div class="kpi-value">0</div></div>
-      <div class="kpi-card"><div class="kpi-label">Terminées</div><div class="kpi-value">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">En cours</div><div class="kpi-value" id="mechKpiInProgress">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">Terminées</div><div class="kpi-value" id="mechKpiCompleted">0</div></div>
       <div class="kpi-card"><div class="kpi-label">Solde disponible</div><div class="kpi-value" id="mechKpiBalance">0 GNF</div></div>
     </div>
 
@@ -37,7 +54,7 @@
       <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
         <button type="button" id="btnGoAvailable" class="btn btn-primary">📍 Passer Disponible &amp; envoyer ma position</button>
         <button type="button" id="btnGoUnavailable" class="btn btn-outline">Passer Indisponible</button>
-        <button type="button" id="btnRefreshMechanic" class="btn btn-secondary">Actualiser les demandes</button>
+        <button type="button" id="btnRefreshMechanicList" class="btn btn-secondary" onclick="document.getElementById('btnRefreshMechanic')?.click()">Actualiser les demandes</button>
       </div>
     </div>
 
@@ -48,7 +65,7 @@
       </div>
     </div>
 
-    <div class="panel-box">
+    <div class="panel-box" style="margin-bottom: 1.5rem;">
       <h2>Répondre à une proposition d'intervention (par ID)</h2>
       <div class="form-grid" style="margin-top: 1rem;">
         <div class="form-group">
@@ -61,6 +78,11 @@
         </div>
       </div>
       <div id="mechanicFeedback" class="feedback"></div>
+    </div>
+
+    <div class="panel-box">
+      <h2>Notifications récentes</h2>
+      <ul id="notificationsList" style="list-style: none; margin-top: 0.75rem;"></ul>
     </div>
   </main>
 
